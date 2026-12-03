@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Génère le site Lookmiz (pages HTML, données des programmes, sitemap) à partir de content.py.
 Usage : python3 build/build.py  (depuis la racine du dépôt)"""
+import sys
+sys.exit("Ancien générateur (programmes 30 jours) désactivé : le site est désormais construit par  node build/site.mjs")
 import json, os, re, time, html, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import content as C

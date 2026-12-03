@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-<url><loc>https://lookmiz.com/</loc></url>
-<url><loc>https://lookmiz.com/programmes/ecrans/</loc></url>
-<url><loc>https://lookmiz.com/programmes/pornographie/</loc></url>
-<url><loc>https://lookmiz.com/programmes/jeux-d-argent/</loc></url>
-<url><loc>https://lookmiz.com/programmes/vape-tabac/</loc></url>
-<url><loc>https://lookmiz.com/programmes/cannabis/</loc></url>
-<url><loc>https://lookmiz.com/programmes/drogues-de-soiree/</loc></url>
+<url><loc>https://lookmiz.com/</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://lookmiz.com/legal/</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://lookmiz.com/en/</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://lookmiz.com/en/legal/</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://lookmiz.com/hy/</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://lookmiz.com/hy/legal/</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://lookmiz.com/ru/</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://lookmiz.com/ru/legal/</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://lookmiz.com/de/</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://lookmiz.com/de/legal/</loc><lastmod>2026-12-03</lastmod></url>
+<url><loc>https://lookmiz.com/cartes/</loc><lastmod>2026-12-03</lastmod></url>
 </urlset>
