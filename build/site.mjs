@@ -59,11 +59,11 @@ function page(l) {
 <body>
 <header><div class="wrap bar">${logo(l)}${langPick(l, home)}</div></header>
 <main class="wrap main">
-<section class="intro"><h1>${s.h1}</h1><p>${s.lead}</p></section>
+<div class="sparks" aria-hidden="true">${"<i></i>".repeat(14)}</div>
+<section class="intro"><div class="crown" aria-hidden="true">✦</div><h1>${s.h1}</h1><p>${s.lead}</p></section>
 <section><h2>${s.step1}</h2>
-<div class="choices">${s.choices.map((c, i) => `<button type="button" class="choice" data-index="${i}" data-name="${esc(c[0])}" aria-pressed="false"><strong>${c[0]}</strong><span>${c[1]}</span><b>${c[2]}</b></button>`).join("")}</div></section>
-<section id="order"><h2>${s.step2}</h2>
-<p class="pick" id="pick">${s.pick}</p>
+<div class="choices">${s.choices.map((c, i) => `<button type="button" class="choice" data-index="${i}" data-name="${esc(c[0])}" aria-pressed="false" style="--d:${i}"><i aria-hidden="true">${["♛", "◈", "✦"][i]}</i><strong>${c[0]}</strong><span>${c[1]}</span><b>${c[2]}</b></button>`).join("")}</div></section>
+<section id="order" hidden><h2>${s.step2}</h2>
 <div class="panel" id="pay" hidden><h3>${s.getTitle}</h3>
 <ul>${t.offers[0][2].map((x) => `<li>${x}</li>`).join("")}</ul>
 <p class="muted">${t.note.split(". ").slice(1).join(". ")}</p>

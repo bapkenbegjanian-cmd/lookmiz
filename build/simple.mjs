@@ -3,7 +3,7 @@ export default {
   fr: {
     h1: "Votre site web, simplement.", lead: "Choisissez votre type de site. Un site vitrine coûte 150 €, une seule fois. Pour le reste, on vous envoie un devis.",
     step1: "1. Quel site voulez-vous ?", step2: "2. Votre commande",
-    choices: [["Site vitrine", "Présenter votre activité : artisan, commerce, restaurant, portfolio…", "150 €"], ["Boutique en ligne", "Vendre vos produits sur Internet.", "Sur devis"], ["Réservation", "Vos clients prennent rendez-vous en ligne.", "Sur devis"], ["Autre projet", "Une idée différente ou sur mesure.", "Sur devis"]],
+    choices: [["Site vitrine", "Présenter votre activité : artisan, commerce, restaurant, portfolio… Réservation en ligne comprise.", "150 €"], ["Boutique en ligne", "Vendre vos produits sur Internet.", "Sur devis"], ["Autre projet", "Une idée différente ou sur mesure.", "Sur devis"]],
     pick: "Cliquez sur un type de site ci-dessus.",
     getTitle: "Pour 150 €, vous recevez :", after: "Après le paiement, nous vous écrivons par e-mail pour recevoir vos textes et photos.",
     secure: "Paiement sécurisé par Stripe, sans abonnement.", accept: "En payant, vous acceptez les", terms: "conditions de vente",
@@ -12,7 +12,7 @@ export default {
   en: {
     h1: "Your website, made simple.", lead: "Pick your type of site. A business website costs €150, once. For anything else, we send you a quote.",
     step1: "1. Which website do you want?", step2: "2. Your order",
-    choices: [["Business website", "Present your activity: trades, shop, restaurant, portfolio…", "€150"], ["Online store", "Sell your products online.", "On quote"], ["Booking", "Customers book appointments online.", "On quote"], ["Other project", "A different or custom idea.", "On quote"]],
+    choices: [["Business website", "Present your activity: trades, shop, restaurant, portfolio… Online booking included.", "€150"], ["Online store", "Sell your products online.", "On quote"], ["Other project", "A different or custom idea.", "On quote"]],
     pick: "Click a type of website above.",
     getTitle: "For €150 you get:", after: "After payment, we email you to receive your texts and photos.",
     secure: "Secure payment by Stripe, no subscription.", accept: "By paying you accept the", terms: "terms of sale",
@@ -21,7 +21,7 @@ export default {
   hy: {
     h1: "Ձեր կայքը՝ պարզ ձևով։", lead: "Ընտրեք կայքի տեսակը։ Ներկայացուցչական կայքն արժե 150 €՝ մեկ անգամ։ Մնացածի համար ուղարկում ենք գնային առաջարկ։",
     step1: "1. Ինչպիսի՞ կայք եք ուզում", step2: "2. Ձեր պատվերը",
-    choices: [["Ներկայացուցչական կայք", "Ներկայացրեք ձեր գործը՝ վարպետ, խանութ, ռեստորան, պորտֆոլիո…", "150 €"], ["Առցանց խանութ", "Վաճառեք ձեր ապրանքները ինտերնետով։", "Ըստ առաջարկի"], ["Ամրագրում", "Հաճախորդները գրանցվում են առցանց։", "Ըստ առաջարկի"], ["Այլ նախագիծ", "Այլ կամ անհատական գաղափար։", "Ըստ առաջարկի"]],
+    choices: [["Ներկայացուցչական կայք", "Ներկայացրեք ձեր գործը՝ վարպետ, խանութ, ռեստորան, պորտֆոլիո… Առցանց ամրագրումը ներառված է։", "150 €"], ["Առցանց խանութ", "Վաճառեք ձեր ապրանքները ինտերնետով։", "Ըստ առաջարկի"], ["Այլ նախագիծ", "Այլ կամ անհատական գաղափար։", "Ըստ առաջարկի"]],
     pick: "Սեղմեք վերևի կայքի տեսակներից մեկի վրա։",
     getTitle: "150 €-ով ստանում եք՝", after: "Վճարումից հետո գրում ենք ձեզ էլ. փոստով՝ տեքստերն ու լուսանկարները ստանալու համար։",
     secure: "Անվտանգ վճարում Stripe-ով, առանց բաժանորդագրության։", accept: "Վճարելով՝ ընդունում եք", terms: "վաճառքի պայմանները",
@@ -30,7 +30,7 @@ export default {
   ru: {
     h1: "Ваш сайт — просто.", lead: "Выберите тип сайта. Сайт-визитка стоит 150 €, один раз. На всё остальное мы пришлём смету.",
     step1: "1. Какой сайт вам нужен?", step2: "2. Ваш заказ",
-    choices: [["Сайт-визитка", "Расскажите о деле: мастер, магазин, ресторан, портфолио…", "150 €"], ["Интернет-магазин", "Продавайте товары в интернете.", "По смете"], ["Онлайн-запись", "Клиенты записываются через сайт.", "По смете"], ["Другой проект", "Иная или индивидуальная идея.", "По смете"]],
+    choices: [["Сайт-визитка", "Расскажите о деле: мастер, магазин, ресторан, портфолио… Онлайн-запись включена.", "150 €"], ["Интернет-магазин", "Продавайте товары в интернете.", "По смете"], ["Другой проект", "Иная или индивидуальная идея.", "По смете"]],
     pick: "Нажмите на тип сайта выше.",
     getTitle: "За 150 € вы получаете:", after: "После оплаты мы напишем вам на e-mail, чтобы получить тексты и фото.",
     secure: "Безопасная оплата через Stripe, без подписки.", accept: "Оплачивая, вы принимаете", terms: "условия продажи",
@@ -39,7 +39,7 @@ export default {
   de: {
     h1: "Ihre Website, ganz einfach.", lead: "Wählen Sie die Art der Website. Eine Firmenwebsite kostet einmalig 150 €. Für alles andere erhalten Sie ein Angebot.",
     step1: "1. Welche Website möchten Sie?", step2: "2. Ihre Bestellung",
-    choices: [["Firmenwebsite", "Ihr Geschäft vorstellen: Handwerk, Laden, Restaurant, Portfolio…", "150 €"], ["Onlineshop", "Produkte im Internet verkaufen.", "Auf Angebot"], ["Buchung", "Kunden buchen Termine online.", "Auf Angebot"], ["Anderes Projekt", "Eine andere oder individuelle Idee.", "Auf Angebot"]],
+    choices: [["Firmenwebsite", "Ihr Geschäft vorstellen: Handwerk, Laden, Restaurant, Portfolio… Online-Buchung inklusive.", "150 €"], ["Onlineshop", "Produkte im Internet verkaufen.", "Auf Angebot"], ["Anderes Projekt", "Eine andere oder individuelle Idee.", "Auf Angebot"]],
     pick: "Klicken Sie oben auf eine Website-Art.",
     getTitle: "Für 150 € erhalten Sie:", after: "Nach der Zahlung schreiben wir Ihnen per E-Mail, um Texte und Fotos zu erhalten.",
     secure: "Sichere Zahlung über Stripe, kein Abo.", accept: "Mit der Zahlung akzeptieren Sie die", terms: "Verkaufsbedingungen",

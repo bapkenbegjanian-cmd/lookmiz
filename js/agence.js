@@ -11,7 +11,7 @@
         x.setAttribute("aria-pressed", String(x === c));
       });
       const vitrine = c.dataset.index === "0";
-      $("#pick").hidden = true;
+      $("#order").hidden = false;
       $("#pay").hidden = !vitrine;
       $("#form").hidden = vitrine;
       $("#f-type").value = c.dataset.name;
