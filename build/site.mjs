@@ -15,6 +15,7 @@ const LANGS = ["fr", "en", "hy", "ru", "de"];
 const ICONS = ["◆", "🛒", "🍽", "📅", "✦", "⌂", "➚", "＋"].map((_, i) => `<i class="ti ti${i}" aria-hidden="true"></i>`);
 const STYLES = ["sapphire", "emerald", "amethyst", "gold", "ruby"];
 const V = Date.now().toString(36);
+const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="o" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff3c4"/><stop offset=".5" stop-color="#f0cd72"/><stop offset="1" stop-color="#a9791f"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="18" fill="#0f1224" stroke="url(#o)" stroke-width="3"/><path d="M19 16h8v24h18v8H19z" fill="url(#o)"/><path d="M43 13c1.2 6.2 3.8 8.8 10 10-6.2 1.2-8.8 3.8-10 10-1.2-6.2-3.8-8.8-10-10 6.2-1.2 8.8-3.8 10-10z" fill="url(#o)"/></svg>`;
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const home = (l) => (l === "fr" ? "/" : `/${l}/`);
@@ -36,7 +37,7 @@ ${LANGS.map((x) => `<link rel="alternate" hreflang="${x}" href="${BASE}${pathOf(
 <meta property="og:type" content="website"><meta property="og:site_name" content="Lookmiz"><meta property="og:locale" content="${T[l].locale}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${BASE}${url}">
 <meta name="theme-color" content="#070a16">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg?v=${V}" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Noto+Sans+Armenian:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/agence.css?v=${V}">
@@ -45,7 +46,7 @@ ${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\
 }
 
 const GA = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "cdd9ad7e2e6f44e39d21157ecadb644e"}'></script>`;
-const logo = (l) => `<a class="logo" href="${home(l)}"><span class="mark"></span><span>Look<b>miz</b></span></a>`;
+const logo = (l) => `<a class="logo" href="${home(l)}"><img class="mark" src="/favicon.svg?v=${V}" alt="" width="40" height="40"><span>Look<b>miz</b></span></a>`;
 const langPick = (l, pathOf) => `<select class="lang" aria-label="Language" onchange="location.href=this.value">${LANGS.map((x) => `<option value="${pathOf(x)}"${x === l ? " selected" : ""}>${T[x].name}</option>`).join("")}</select>`;
 const footer = (l) => `<footer><div class="wrap foot">${logo(l)}<p>© ${new Date().getFullYear()} Lookmiz. ${T[l].rights}</p><p><a href="${legal(l)}">${T[l].legal}</a> · <a href="mailto:${MAIL}">${MAIL}</a></p></div></footer>`;
 
@@ -111,5 +112,6 @@ write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 ${[...urls, "/cartes/"].map((u) => `<url><loc>${BASE}${u}</loc><lastmod>${today}</lastmod></url>`).join("\n")}
 </urlset>
 `);
-write("favicon.svg", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6d5dfc"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#g)"/><path d="M20 16h9v23h16v9H20z" fill="#fff"/></svg>`);
+write("favicon.svg", LOGO);
+write("img/logo-lookmiz.svg", LOGO);
 console.log(`Site construit : ${LANGS.length} langues, ${urls.length} pages.`);

@@ -56,3 +56,4 @@ h2{color:var(--gold);text-align:center}
 .btn{background:linear-gradient(110deg,#c99a3b,#ffe9ad 45%,#f4d58d 60%,#b98a2e);background-size:220% 100%;color:#221800;box-shadow:0 10px 30px rgba(244,213,141,.3);animation:shine 5s linear infinite}
 @media(max-width:560px){.choice{grid-template-columns:48px minmax(0,1fr);grid-template-areas:"ico name" "ico text" "ico price";column-gap:14px;padding:18px}.choice i{width:48px;height:48px;font-size:1.4rem;align-self:start}.choice b{margin-top:6px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.sparks{display:none}}
+.logo img.mark{width:42px;height:42px;background:none;border-radius:12px;box-shadow:0 0 22px rgba(244,213,141,.45)}.logo{font-size:1.5rem;letter-spacing:.01em}
