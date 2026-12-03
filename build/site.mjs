@@ -4,7 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import BASE_TEXT from "./text.mjs";
 import OFFER, { PRICE, PAY_URL } from "./offer.mjs";
-const T = Object.fromEntries(Object.entries(BASE_TEXT).map(([l, t]) => [l, { ...t, ...OFFER[l] }]));
+import SIMPLE from "./simple.mjs";
+const T = Object.fromEntries(Object.entries(BASE_TEXT).map(([l, t]) => [l, { ...t, ...OFFER[l], s: SIMPLE[l] }]));
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASE = "https://lookmiz.com";
@@ -50,56 +51,35 @@ const footer = (l) => `<footer><div class="wrap foot">${logo(l)}<p>© ${new Date
 
 function page(l) {
   const t = T[l];
+  const s = t.s;
   const f = t.f;
-  const opts = (list) => list.map((x) => `<option>${esc(x)}</option>`).join("");
   const ld = { "@context": "https://schema.org", "@type": "ProfessionalService", name: "Lookmiz", url: BASE + home(l), description: t.desc, email: MAIL,
-    makesOffer: [{ "@type": "Offer", name: t.offers[0][0], price: PRICE, priceCurrency: "EUR", url: PAY_URL }] };
+    makesOffer: [{ "@type": "Offer", name: s.choices[0][0], price: PRICE, priceCurrency: "EUR", url: PAY_URL }] };
   return `${head(l, t.title, t.desc, home(l), home, ld)}
 <body>
-<header><div class="wrap bar">${logo(l)}
-<nav>${["types", "pricing", "how", "faq"].map((id, i) => `<a href="#${id}">${t.nav[i]}</a>`).join("")}</nav>
-${langPick(l, home)}<a class="btn small" href="#pricing">${t.cta}</a></div></header>
-<main>
-<section class="hero"><div class="glow g1"></div><div class="glow g2"></div><div class="wrap hero-grid">
-<div><p class="badge">${t.badge}</p>
-<h1>${t.h1[0]} <em>${t.h1[1]}</em> ${t.h1[2]}</h1>
-<p class="lead">${t.lead}</p>
-<p class="actions"><a class="btn" href="${PAY_URL}">${t.pay}</a><a class="btn ghost" href="#pricing">${t.cta2}</a></p>
-<ul class="points">${t.points.map((x) => `<li>${x}</li>`).join("")}</ul></div>
-<div class="studio" data-style="sapphire">
-<div class="mock" aria-hidden="true"><div class="dots"><span></span><span></span><span></span></div><div class="m-body"><small id="m-type">${t.types[0][0]}</small><strong>${t.mock[0]}</strong><p>${t.mock[1]}</p><u>${t.mock[2]}</u><div class="tiles" data-kind="0"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
-<p class="style-title">${t.styleTitle}</p>
-<div class="swatches">${t.styles.map((s, i) => `<button type="button" class="sw ${STYLES[i]}${i ? "" : " on"}" data-style="${STYLES[i]}" data-index="${i}"><span></span>${s}</button>`).join("")}</div>
-</div></div></section>
-
-<section id="types" class="block"><div class="wrap"><h2>${t.typesTitle}</h2><p class="sub">${t.typesLead}</p>
-<div class="types">${t.types.map((x, i) => `<button type="button" class="type${i ? "" : " on"}" data-index="${i}" data-fixed="${VITRINE.includes(i) ? 1 : 0}">${ICONS[i]}<strong>${x[0]}</strong><span>${x[1]}</span></button>`).join("")}</div>
-<p class="type-cta"><a class="btn" id="type-cta" href="${PAY_URL}" data-pay="${PAY_URL}" data-paytext="${esc(t.pay)}" data-quotetext="${esc(t.cta3)}">${t.pay}</a></p></div></section>
-
-<section id="pricing" class="block alt"><div class="wrap"><h2>${t.pricingTitle}</h2><p class="sub">${t.pricingLead}</p>
-<div class="plans">
-<article class="plan hot"><h3>${t.offers[0][0]}</h3><p class="for">${t.offers[0][1]}</p><p class="price"><b>${PRICE} €</b><span>${t.once}</span></p>
-<ul>${t.offers[0][2].map((x) => `<li>${x}</li>`).join("")}</ul><a class="btn" href="${PAY_URL}">${t.pay}</a></article>
-<article class="plan"><h3>${t.offers[1][0]}</h3><p class="for">${t.offers[1][1]}</p><p class="price"><b class="quote">${t.quote}</b></p>
-<ul>${t.offers[1][2].map((x) => `<li>${x}</li>`).join("")}</ul><a class="btn ghost" href="#order">${t.cta3}</a></article></div>
-<p class="note">${t.note} <a href="${legal(l)}">${t.legal}</a></p></div></section>
-
-<section id="how" class="block"><div class="wrap"><h2>${t.howTitle}</h2><ol class="steps">${t.how.map((x) => `<li><strong>${x[0]}</strong><span>${x[1]}</span></li>`).join("")}</ol></div></section>
-
-<section id="faq" class="block alt"><div class="wrap narrow"><h2>${t.faqTitle}</h2>${t.faq.map((x) => `<details><summary>${x[0]}</summary><p>${x[1]}</p></details>`).join("")}</div></section>
-
-<section id="order" class="block"><div class="wrap narrow"><h2>${t.formTitle}</h2><p class="sub">${t.formLead}</p>
-<form id="form" data-mail="${MAIL}" data-ok="${esc(f.ok)}" data-fail="${esc(f.fail)}" data-sending="${esc(f.sending)}" data-send="${esc(f.send)}" data-mailtext="${esc(f.mail)}">
-<div class="two"><label>${f.type}<select name="type" id="f-type">${opts(t.types.map((x) => x[0]))}</select></label>
-</div>
-<div class="two"><label>${f.style}<select name="style" id="f-style">${opts(t.styles)}</select></label><label>${f.domain}<input name="domain" maxlength="80"></label></div>
-<div class="two"><label>${f.name}<input name="name" required maxlength="80" autocomplete="name"></label><label>${f.email}<input name="email" type="email" required maxlength="120" autocomplete="email"></label></div>
+<header><div class="wrap bar">${logo(l)}${langPick(l, home)}</div></header>
+<main class="wrap main">
+<section class="intro"><h1>${s.h1}</h1><p>${s.lead}</p></section>
+<section><h2>${s.step1}</h2>
+<div class="choices">${s.choices.map((c, i) => `<button type="button" class="choice" data-index="${i}" data-name="${esc(c[0])}" aria-pressed="false"><strong>${c[0]}</strong><span>${c[1]}</span><b>${c[2]}</b></button>`).join("")}</div></section>
+<section id="order"><h2>${s.step2}</h2>
+<p class="pick" id="pick">${s.pick}</p>
+<div class="panel" id="pay" hidden><h3>${s.getTitle}</h3>
+<ul>${t.offers[0][2].map((x) => `<li>${x}</li>`).join("")}</ul>
+<p class="muted">${t.note.split(". ").slice(1).join(". ")}</p>
+<p class="total"><span>${s.choices[0][0]}</span><b>${PRICE} €</b></p>
+<a class="btn wide" href="${PAY_URL}">${t.pay}</a>
+<p class="muted center">${s.secure}<br>${s.after}<br>${s.accept} <a href="${legal(l)}">${s.terms}</a>.</p></div>
+<form class="panel" id="form" hidden data-mail="${MAIL}" data-ok="${esc(f.ok)}" data-fail="${esc(f.fail)}" data-sending="${esc(f.sending)}" data-send="${esc(f.send)}" data-mailtext="${esc(f.mail)}">
+<h3>${s.quoteTitle}</h3>
+<input type="hidden" name="type" id="f-type"><input type="hidden" name="language" value="${t.name}">
+<label>${f.name}<input name="name" required maxlength="80" autocomplete="name"></label>
+<label>${f.email}<input name="email" type="email" required maxlength="120" autocomplete="email"></label>
 <label>${f.phone}<input name="phone" maxlength="30" autocomplete="tel"></label>
-<label>${f.msg}<textarea name="message" rows="5" required maxlength="2000"></textarea></label>
+<label>${s.message}<textarea name="message" rows="4" required maxlength="2000"></textarea></label>
 <input type="text" name="_honey" class="honey" tabindex="-1" autocomplete="off" aria-hidden="true">
-<input type="hidden" name="language" value="${t.name}">
 <label class="check"><input type="checkbox" required> <span>${f.consent} <a href="${legal(l)}">${t.legal}</a></span></label>
-<button class="btn wide" type="submit">${f.send}</button><p id="status" role="status"></p></form></div></section>
+<button class="btn wide" type="submit">${f.send}</button><p id="status" role="status"></p></form></section>
 </main>
 ${footer(l)}
 <script src="/js/agence.js?v=${V}" defer></script>
