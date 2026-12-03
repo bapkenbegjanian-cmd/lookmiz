@@ -2,12 +2,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import T from "./text.mjs";
+import BASE_TEXT from "./text.mjs";
+import OFFER, { PRICE, PAY_URL } from "./offer.mjs";
+const T = Object.fromEntries(Object.entries(BASE_TEXT).map(([l, t]) => [l, { ...t, ...OFFER[l] }]));
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASE = "https://lookmiz.com";
 const MAIL = "babo.96@hotmail.fr";
-const PRICES = [[49, 69], [99, 139]]; // [prix de lancement, prix après le lancement]
+const VITRINE = [0, 4, 6]; // types vendus au prix fixe : vitrine, portfolio, page de lancement ; les autres sur devis
 const LANGS = ["fr", "en", "hy", "ru", "de"];
 const ICONS = ["◆", "🛒", "🍽", "📅", "✦", "⌂", "➚", "＋"].map((_, i) => `<i class="ti ti${i}" aria-hidden="true"></i>`);
 const STYLES = ["sapphire", "emerald", "amethyst", "gold", "ruby"];
@@ -51,18 +53,18 @@ function page(l) {
   const f = t.f;
   const opts = (list) => list.map((x) => `<option>${esc(x)}</option>`).join("");
   const ld = { "@context": "https://schema.org", "@type": "ProfessionalService", name: "Lookmiz", url: BASE + home(l), description: t.desc, email: MAIL,
-    makesOffer: t.plans.map((p, i) => ({ "@type": "Offer", name: p[0], price: PRICES[i][0], priceCurrency: "EUR" })) };
+    makesOffer: [{ "@type": "Offer", name: t.offers[0][0], price: PRICE, priceCurrency: "EUR", url: PAY_URL }] };
   return `${head(l, t.title, t.desc, home(l), home, ld)}
 <body>
 <header><div class="wrap bar">${logo(l)}
 <nav>${["types", "pricing", "how", "faq"].map((id, i) => `<a href="#${id}">${t.nav[i]}</a>`).join("")}</nav>
-${langPick(l, home)}<a class="btn small" href="#order">${t.cta}</a></div></header>
+${langPick(l, home)}<a class="btn small" href="#pricing">${t.cta}</a></div></header>
 <main>
 <section class="hero"><div class="glow g1"></div><div class="glow g2"></div><div class="wrap hero-grid">
 <div><p class="badge">${t.badge}</p>
 <h1>${t.h1[0]} <em>${t.h1[1]}</em> ${t.h1[2]}</h1>
 <p class="lead">${t.lead}</p>
-<p class="actions"><a class="btn" href="#order">${t.cta}</a><a class="btn ghost" href="#pricing">${t.cta2}</a></p>
+<p class="actions"><a class="btn" href="${PAY_URL}">${t.pay}</a><a class="btn ghost" href="#pricing">${t.cta2}</a></p>
 <ul class="points">${t.points.map((x) => `<li>${x}</li>`).join("")}</ul></div>
 <div class="studio" data-style="sapphire">
 <div class="mock" aria-hidden="true"><div class="dots"><span></span><span></span><span></span></div><div class="m-body"><small id="m-type">${t.types[0][0]}</small><strong>${t.mock[0]}</strong><p>${t.mock[1]}</p><u>${t.mock[2]}</u><div class="tiles" data-kind="0"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
@@ -71,13 +73,16 @@ ${langPick(l, home)}<a class="btn small" href="#order">${t.cta}</a></div></heade
 </div></div></section>
 
 <section id="types" class="block"><div class="wrap"><h2>${t.typesTitle}</h2><p class="sub">${t.typesLead}</p>
-<div class="types">${t.types.map((x, i) => `<button type="button" class="type${i ? "" : " on"}" data-index="${i}">${ICONS[i]}<strong>${x[0]}</strong><span>${x[1]}</span></button>`).join("")}</div></div></section>
+<div class="types">${t.types.map((x, i) => `<button type="button" class="type${i ? "" : " on"}" data-index="${i}" data-fixed="${VITRINE.includes(i) ? 1 : 0}">${ICONS[i]}<strong>${x[0]}</strong><span>${x[1]}</span></button>`).join("")}</div>
+<p class="type-cta"><a class="btn" id="type-cta" href="${PAY_URL}" data-pay="${PAY_URL}" data-paytext="${esc(t.pay)}" data-quotetext="${esc(t.cta3)}">${t.pay}</a></p></div></section>
 
 <section id="pricing" class="block alt"><div class="wrap"><h2>${t.pricingTitle}</h2><p class="sub">${t.pricingLead}</p>
-<div class="plans">${t.plans.map((p, i) => `<article class="plan${i ? " hot" : ""}">${i ? `<p class="pop">${t.popular}</p>` : ""}<h3>${p[0]}</h3><p class="for">${p[1]}</p>
-<p class="price"><b>${PRICES[i][0]} €</b><span>${t.per}</span><mark>−${Math.round((1 - PRICES[i][0] / PRICES[i][1]) * 100)} %</mark></p><p class="later">${t.later.replace("{p}", PRICES[i][1])}</p>
-<ul>${p[2].map((x) => `<li>${x}</li>`).join("")}</ul><a class="btn${i ? "" : " ghost"}" href="#order" data-plan="${i}">${t.choose} — ${p[0]}</a></article>`).join("")}</div>
-<p class="note">${t.note}</p></div></section>
+<div class="plans">
+<article class="plan hot"><h3>${t.offers[0][0]}</h3><p class="for">${t.offers[0][1]}</p><p class="price"><b>${PRICE} €</b><span>${t.once}</span></p>
+<ul>${t.offers[0][2].map((x) => `<li>${x}</li>`).join("")}</ul><a class="btn" href="${PAY_URL}">${t.pay}</a></article>
+<article class="plan"><h3>${t.offers[1][0]}</h3><p class="for">${t.offers[1][1]}</p><p class="price"><b class="quote">${t.quote}</b></p>
+<ul>${t.offers[1][2].map((x) => `<li>${x}</li>`).join("")}</ul><a class="btn ghost" href="#order">${t.cta3}</a></article></div>
+<p class="note">${t.note} <a href="${legal(l)}">${t.legal}</a></p></div></section>
 
 <section id="how" class="block"><div class="wrap"><h2>${t.howTitle}</h2><ol class="steps">${t.how.map((x) => `<li><strong>${x[0]}</strong><span>${x[1]}</span></li>`).join("")}</ol></div></section>
 
@@ -86,7 +91,7 @@ ${langPick(l, home)}<a class="btn small" href="#order">${t.cta}</a></div></heade
 <section id="order" class="block"><div class="wrap narrow"><h2>${t.formTitle}</h2><p class="sub">${t.formLead}</p>
 <form id="form" data-mail="${MAIL}" data-ok="${esc(f.ok)}" data-fail="${esc(f.fail)}" data-sending="${esc(f.sending)}" data-send="${esc(f.send)}" data-mailtext="${esc(f.mail)}">
 <div class="two"><label>${f.type}<select name="type" id="f-type">${opts(t.types.map((x) => x[0]))}</select></label>
-<label>${f.plan}<select name="plan" id="f-plan">${opts(t.plans.map((p, i) => `${p[0]} — ${PRICES[i][0]} €${t.per}`))}</select></label></div>
+</div>
 <div class="two"><label>${f.style}<select name="style" id="f-style">${opts(t.styles)}</select></label><label>${f.domain}<input name="domain" maxlength="80"></label></div>
 <div class="two"><label>${f.name}<input name="name" required maxlength="80" autocomplete="name"></label><label>${f.email}<input name="email" type="email" required maxlength="120" autocomplete="email"></label></div>
 <label>${f.phone}<input name="phone" maxlength="30" autocomplete="tel"></label>
@@ -107,11 +112,13 @@ function legalPage(l) {
   const t = T[l];
   return `${head(l, `${t.legal} | Lookmiz`, t.desc, legal(l), legal)}
 <body><header><div class="wrap bar">${logo(l)}<nav></nav>${langPick(l, legal)}<a class="btn small" href="${home(l)}">${t.back}</a></div></header>
-<main class="block"><div class="wrap narrow"><h1 class="legal-h">${t.legal}</h1>${t.legalBody.map((x) => `<h3>${x[0]}</h3><p>${x[1].replaceAll("{mail}", `<a href="mailto:${MAIL}">${MAIL}</a>`)}</p>`).join("")}</div></main>
+<main class="block"><div class="wrap narrow"><h1 class="legal-h">${t.legal}</h1>${[...t.legalBody, ...t.conditions].map((x) => `<h3>${x[0]}</h3><p>${x[1].replaceAll("{mail}", `<a href="mailto:${MAIL}">${MAIL}</a>`)}</p>`).join("")}</div></main>
 ${footer(l)}${GA}</body></html>
 `;
 }
 
+write("merci/index.html", `${head("fr", "Merci | Lookmiz", T.fr.desc, "/merci/", () => "/merci/", null).replace("<title>", '<meta name="robots" content="noindex">\n<title>')}
+<body><header><div class="wrap bar">${logo("fr")}<nav></nav></div></header><main class="block"><div class="wrap narrow">${LANGS.map((l) => `<div lang="${l}"><h3>${T[l].thanks[0]}</h3><p>${T[l].thanks[1]} <a href="mailto:${MAIL}">${MAIL}</a></p></div>`).join("")}</div></main>${footer("fr")}</body></html>`);
 const today = new Date().toISOString().slice(0, 10);
 const urls = [];
 for (const l of LANGS) {

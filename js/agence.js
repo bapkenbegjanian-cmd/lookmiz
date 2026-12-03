@@ -15,8 +15,11 @@
       const fresh = old.cloneNode(true); // relance l'animation
       fresh.dataset.kind = i;
       old.replaceWith(fresh);
-      // boutique et réservation : la formule Pro
-      if (i === 1 || i === 3) $("#f-plan").selectedIndex = 1;
+      // prix fixe pour les sites vitrines, devis pour les autres
+      const cta = $("#type-cta");
+      const fixed = b.dataset.fixed === "1";
+      cta.href = fixed ? cta.dataset.pay : "#order";
+      cta.textContent = fixed ? cta.dataset.paytext : cta.dataset.quotetext;
       const m = $(".studio").getBoundingClientRect();
       if (m.bottom < 0 || m.top > innerHeight) $(".studio").scrollIntoView({ block: "center" });
     })
@@ -28,7 +31,6 @@
       $("#f-style").selectedIndex = Number(b.dataset.index);
     })
   );
-  all("[data-plan]").forEach((a) => a.addEventListener("click", () => ($("#f-plan").selectedIndex = Number(a.dataset.plan))));
 
   const form = $("#form");
   if (!form) return;
