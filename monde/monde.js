@@ -1147,6 +1147,7 @@ gl_FragColor=vec4(c,1.);}`;
       toast("La publication n'a pas marché. Réessaie dans un instant.", 5000);
     } finally {
       $("send").disabled = false;
+      sendText();
     }
   }
   $("sheet").addEventListener("submit", async (e) => {
@@ -1156,8 +1157,8 @@ gl_FragColor=vec4(c,1.);}`;
     // dire clairement ce qui manque, au lieu de ne rien faire
     const missing = (id, words) => {
       toast(words, 4000);
-      $(id).scrollIntoView({ block: "center" });
-      $(id).focus();
+      $(id).focus({ preventScroll: true });
+      $("sheet").scrollTop = 0;
     };
     if (!draft) return;
     if (!name) return missing("who", gift ? "Écris le prénom de la personne." : "Écris d'abord ton nom.");
@@ -1168,7 +1169,10 @@ gl_FragColor=vec4(c,1.);}`;
       trace.gift = { from, word: $("word").value.trim().slice(0, 60) };
     }
     if (freeKey || payLink) {
+      if (document.activeElement) document.activeElement.blur();
+      settle();
       $("send").disabled = true;
+      $("send").textContent = "Un instant…";
       return (freeKey ? offer(trace) : pay(trace)).catch(() => {
         $("send").disabled = false;
         toast("Le paiement ne s'ouvre pas. Ouvre le site dans Safari ou Chrome et réessaie.", 8000);
@@ -1191,6 +1195,37 @@ gl_FragColor=vec4(c,1.);}`;
     pending = read("lookmiz_pending", null);
     if (!valid(pending)) pending = null;
     refreshServer();
+  });
+
+  /* clavier de l'iPhone : il fait glisser la page et les touchers tombent à côté des boutons */
+  const typing_ = () => /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName);
+  function fitKeyboard() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const open = typing_() && window.innerHeight - vv.height > 120;
+    for (const id of ["sheet", "own"]) {
+      // le panneau se pose juste au-dessus du clavier
+      $(id).style.bottom = open ? `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px` : "";
+      $(id).style.maxHeight = open ? `${vv.height - 8}px` : "";
+    }
+    if (!open && !typing_()) settle();
+  }
+  // clavier rangé : la page revient exactement à sa place
+  function settle() {
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    document.documentElement.scrollTop = document.body.scrollTop = 0;
+  }
+  if (window.visualViewport) for (const name of ["resize", "scroll"]) window.visualViewport.addEventListener(name, fitKeyboard);
+  document.addEventListener("focusout", () => setTimeout(() => {
+    if (typing_()) return;
+    settle();
+    fitKeyboard();
+  }, 60));
+  // « OK » du clavier sur le montant : ranger le clavier, sans payer par surprise
+  $("other").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    e.target.blur();
   });
 
   /* ================= mes traces ================= */
