@@ -602,10 +602,13 @@ gl_FragColor=vec4(c,1.);}`;
   let payLink = null;
   const arriving = () => (pending && pending.back ? pending : null);
   const isMine = (t) => t === pending || trials.includes(t) || bought.some((m) => m.ref === t.ref);
-  const myTraces = () => [...(arriving() ? [pending] : []), ...bought, ...(payLink ? [] : trials)];
+  const samePlace = (a, b) => a.planet === b.planet && Math.abs(a.lat - b.lat) < 0.002 && Math.abs(a.lon - b.lon) < 0.002;
+  // mes traces pas encore payées (visibles de moi seul) ; cachées pendant que leur paiement est en cours
+  const unpaid = () => trials.filter((t) => !(arriving() && samePlace(t, pending)));
+  const myTraces = () => [...(arriving() ? [pending] : []), ...bought, ...unpaid()];
   const legends = window.LEGENDES || [];
   function tracesOf(id) {
-    return [arriving(), ...(payLink ? [] : trials), ...paid, ...legends].filter((t) => t && t.planet === id);
+    return [arriving(), ...unpaid(), ...paid, ...legends].filter((t) => t && t.planet === id);
   }
 
   /* ================= état, caméra ================= */
@@ -1015,6 +1018,16 @@ gl_FragColor=vec4(c,1.);}`;
   });
   const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  // départ vers la page de paiement Stripe
+  async function pay(trace) {
+    // code secret gardé sur cet appareil : lui seul permettra de modifier ou supprimer la trace
+    const token = hex(crypto.getRandomValues(new Uint8Array(24)));
+    const proof = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)))).slice(0, 16);
+    const ref = `t2_${trace.planet}_${Math.round(trace.lat * 1000)}_${Math.round(trace.lon * 1000)}_${proof}_${encode(trace.name)}`;
+    write("lookmiz_pending", { ...trace, at: Date.now(), ref, token });
+    pending = null;
+    window.location.href = `${payLink.url}?client_reference_id=${ref}&__prefilled_amount=${trace.amount * 100}`;
+  }
   $("sheet").addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = $("who").value.trim().slice(0, 24);
@@ -1022,14 +1035,7 @@ gl_FragColor=vec4(c,1.);}`;
     const trace = { planet: current.id, lat: +draft.lat.toFixed(3), lon: +draft.lon.toFixed(3), name, amount, at: Date.now() };
     if (payLink) {
       $("send").disabled = true;
-      // code secret gardé sur cet appareil : lui seul permettra de supprimer la trace
-      const token = hex(crypto.getRandomValues(new Uint8Array(24)));
-      const proof = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)))).slice(0, 16);
-      const ref = `t2_${trace.planet}_${Math.round(trace.lat * 1000)}_${Math.round(trace.lon * 1000)}_${proof}_${encode(name)}`;
-      write("lookmiz_pending", { ...trace, ref, token });
-      pending = null;
-      window.location.href = `${payLink.url}?client_reference_id=${ref}&__prefilled_amount=${amount * 100}`;
-      return;
+      return pay(trace);
     }
     trials.push(trace);
     write("lookmiz_traces", trials.slice(-30));
@@ -1124,6 +1130,8 @@ gl_FragColor=vec4(c,1.);}`;
     $("own-form").hidden = true;
     $("own-actions").hidden = false;
     for (const id of ["own-edit", "own-move", "own-delete"]) $(id).hidden = t === pending;
+    $("own-pay").hidden = !(payLink && trials.includes(t));
+    $("own-pay").textContent = `Publier pour tout le monde · ${money(t.amount)}`;
     const del = $("own-delete");
     del.textContent = "Supprimer";
     del.className = "ghost";
@@ -1183,6 +1191,7 @@ gl_FragColor=vec4(c,1.);}`;
   $("mine-close").addEventListener("click", closePanels);
   $("own-close").addEventListener("click", closePanels);
   $("own-card").addEventListener("click", () => openCard(owned));
+  $("own-pay").addEventListener("click", () => pay({ planet: owned.planet, lat: owned.lat, lon: owned.lon, name: owned.name, amount: owned.amount }));
   $("own-edit").addEventListener("click", () => {
     $("own-actions").hidden = true;
     $("own-form").hidden = false;
@@ -1562,6 +1571,8 @@ gl_FragColor=vec4(c,1.);}`;
       const found = pending && paid.find((t) => t.ref === pending.ref);
       if (found) {
         const returned = pending.back;
+        trials = trials.filter((t) => !samePlace(t, pending)); // la version non payée n'a plus lieu d'être
+        write("lookmiz_traces", trials);
         bought.push({ ...pending, back: false, name: found.name, amount: found.amount });
         pending = null;
         write("lookmiz_pending", null);
