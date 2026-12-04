@@ -25,6 +25,9 @@
         footer: "lookmiz.com  ·  animation",
       };
 
+  // sans la connexion sécurisée, le navigateur bloque le paiement : on y renvoie toujours
+  if (location.protocol === "http:" && /(^|\.)lookmiz\.com$/.test(location.hostname)) location.replace("https://lookmiz.com" + location.pathname + location.search);
+
   // Serveur des traces et du paiement (tant que le paiement est fermé, rien n'est débité)
   const API = "https://lookmiz-traces-82564579505.europe-west1.run.app";
 
@@ -835,10 +838,12 @@ gl_FragColor=vec4(c,1.);}`;
     if (!$("night").hidden) taken.push({ x: 64, y: bottom - 23, w: 106, h: 34 });
     const free = (x, y, w) => x - w / 2 > -4 && x + w / 2 < width + 4 && y > top - 20 && y < bottom - 6 && !taken.some((r) => Math.abs(r.y - y) < ((r.h || 15) + 15) / 2 && Math.abs(r.x - x) < (r.w + w) / 2);
     let shown = 0;
+    let countries = 0;
     const draw = (t) => {
       let ok = mode !== "sheet" && shown < 70;
       if (ok) ok = t.kind === "country" ? t.rank <= maxCountry : t.kind === "city" ? t.rank <= maxCity : alt > 0.0001;
       if (ok) ok = t.v.dot(local) > limit;
+      if (ok && t.kind === "country" && alt > 1.6) ok = countries < 4; // vue entière : quelques pays suffisent
       let x = 0;
       let y = 0;
       let sx = 0;
@@ -878,6 +883,7 @@ gl_FragColor=vec4(c,1.);}`;
           fg.stroke();
         }
         shown++;
+        if (t.kind === "country") countries++;
         taken.push({ x, y, w: t.wide });
         if (!t.el) {
           t.el = document.createElement("span");
@@ -1102,6 +1108,7 @@ gl_FragColor=vec4(c,1.);}`;
     const eur = Math.max(MINIMUM, trace.amount);
     const ref = `t2_${trace.planet}_${Math.round(trace.lat * 1000)}_${Math.round(trace.lon * 1000)}_${proof}_${encode(trace.name)}`;
     write("lookmiz_pending", { ...trace, amount: eur, at: Date.now(), ref, token });
+    toast("Ouverture du paiement…", 6000);
     pending = null;
     window.location.href = `${payLink.url}?client_reference_id=${ref}&__prefilled_amount=${eur * 100}`;
   }
@@ -1140,16 +1147,26 @@ gl_FragColor=vec4(c,1.);}`;
     e.preventDefault();
     soundOn();
     const name = $("who").value.trim().slice(0, 24);
-    if (!draft || !name) return $("who").focus();
+    // dire clairement ce qui manque, au lieu de ne rien faire
+    const missing = (id, words) => {
+      toast(words, 4000);
+      $(id).scrollIntoView({ block: "center" });
+      $(id).focus();
+    };
+    if (!draft) return;
+    if (!name) return missing("who", gift ? "Écris le prénom de la personne." : "Écris d'abord ton nom.");
     const trace = { planet: current.id, lat: +draft.lat.toFixed(3), lon: +draft.lon.toFixed(3), name, amount, at: Date.now() };
     if (gift) {
       const from = $("from").value.trim().slice(0, 24);
-      if (!from) return $("from").focus();
+      if (!from) return missing("from", "Écris ton prénom dans « De la part de ».");
       trace.gift = { from, word: $("word").value.trim().slice(0, 60) };
     }
     if (freeKey || payLink) {
       $("send").disabled = true;
-      return freeKey ? offer(trace) : pay(trace);
+      return (freeKey ? offer(trace) : pay(trace)).catch(() => {
+        $("send").disabled = false;
+        toast("Le paiement ne s'ouvre pas. Ouvre le site dans Safari ou Chrome et réessaie.", 8000);
+      });
     }
     trials.push(trace);
     write("lookmiz_traces", trials.slice(-30));
