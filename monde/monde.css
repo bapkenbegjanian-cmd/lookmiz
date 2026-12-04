@@ -94,7 +94,10 @@ input:focus{outline:none;border-color:var(--gold)}
 #mine li button{grid-column:2;grid-row:1/span 2}
 
 #card{position:fixed;inset:0;z-index:8;background:radial-gradient(circle at 50% 30%,#121736,#03040b 70%);display:flex;flex-direction:column;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom))}
-#card-view{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;position:relative}
+#card-view{flex:1 1 0;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+#card-img,#film,#film-video{position:absolute;inset:0;margin:auto}
+#card>:not(#card-view){position:relative;z-index:2;flex:none}
+button{touch-action:manipulation;-webkit-tap-highlight-color:rgba(233,199,124,.25)}
 #card-img{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.75),0 0 40px rgba(233,199,124,.16)}
 #card-img:not([src]){display:none}
 #card-wait{position:absolute;font:italic 500 1.2rem var(--serif);color:var(--muted)}

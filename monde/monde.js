@@ -903,6 +903,7 @@ gl_FragColor=vec4(c,1.);}`;
   let moved = 0;
   let spread = 0;
   let downAt = 0;
+  let from = { x: 0, y: 0 };
   const radPerPx = () => (2 * Math.tan((camera.fov / 2) * D2R) * (camera.position.z - 1)) / height;
   view.addEventListener("pointerdown", (e) => {
     try {
@@ -910,8 +911,10 @@ gl_FragColor=vec4(c,1.);}`;
     } catch (err) {
       /* pointeur déjà relâché */
     }
+    if (e.isPrimary) pointers.clear(); // premier doigt posé : tout ancien doigt resté coincé est oublié
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) {
+      from = { x: e.clientX, y: e.clientY };
       moved = 0;
       downAt = performance.now();
     }
@@ -945,11 +948,14 @@ gl_FragColor=vec4(c,1.);}`;
   function release(e) {
     if (!pointers.delete(e.pointerId)) return;
     spread = 0;
-    if (e.type === "pointerup" && pointers.size === 0 && moved < 9 && performance.now() - downAt < 600) tap(e.clientX, e.clientY);
+    // un doigt tremble toujours un peu : on juge l'écart entre le début et la fin
+    if (e.type === "pointerup" && pointers.size === 0 && moved < 60 && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 14 && performance.now() - downAt < 900) tap(e.clientX, e.clientY);
     if (performance.now() - lastTouch > 80) spinX = spinY = 0;
   }
   view.addEventListener("pointerup", release);
   view.addEventListener("pointercancel", release);
+  view.addEventListener("lostpointercapture", release);
+  window.addEventListener("blur", () => pointers.clear());
   view.addEventListener(
     "wheel",
     (e) => {
@@ -975,7 +981,7 @@ gl_FragColor=vec4(c,1.);}`;
       if (spot && current.earth) toast(countryAt(spot.lat, spot.lon) || "L'océan", 1600);
       return;
     }
-    if (!spot) return;
+    if (!spot) return toast("Touche la planète elle-même.", 2000);
     if (moving) return moveTo(spot);
     if (draft) traces.remove(draft.mesh);
     draft = { ...spot, mesh: footprint({ ...spot, amount }) };
@@ -1946,10 +1952,15 @@ gl_FragColor=vec4(c,1.);}`;
     if (!card || !card.shot) return;
     const job = card;
     const cv = drawCard(job.t, job.shot, job.near, job.where, $("card-msg").value.trim());
-    $("card-img").src = cv.toDataURL("image/png");
-    $("card-wait").hidden = true;
     job.file = null;
-    cv.toBlob((blob) => (job.file = new File([blob], "ma-trace-lookmiz.png", { type: "image/png" })), "image/png");
+    cv.toBlob((blob) => {
+      if (card !== job) return;
+      job.file = new File([blob], "ma-trace-lookmiz.png", { type: "image/png" });
+      if (job.imageUrl) URL.revokeObjectURL(job.imageUrl);
+      job.imageUrl = URL.createObjectURL(blob);
+      $("card-img").src = job.imageUrl;
+      $("card-wait").hidden = true;
+    }, "image/png");
   }
   async function openCard(t, animate) {
     dropCard();
@@ -2017,6 +2028,7 @@ gl_FragColor=vec4(c,1.);}`;
     video.removeAttribute("src");
     video.load();
     if (card && card.filmUrl) URL.revokeObjectURL(card.filmUrl);
+    if (card && card.imageUrl) URL.revokeObjectURL(card.imageUrl);
     card = null;
   }
   // joue l'animation et l'enregistre en même temps
@@ -2084,9 +2096,12 @@ gl_FragColor=vec4(c,1.);}`;
   });
 
   const shown = () => card && (card.view === "film" ? card.film : card.file);
+  const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   function saveShown() {
     const file = shown();
-    if (!file) return;
+    if (!file) return toast("Un instant, je prépare le fichier…", 2500);
+    // sur iPhone, c'est le menu de partage qui propose « Enregistrer »
+    if (apple && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
     const a = document.createElement("a");
     a.href = URL.createObjectURL(file);
     a.download = file.name;
@@ -2094,10 +2109,11 @@ gl_FragColor=vec4(c,1.);}`;
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    toast("C'est enregistré dans tes téléchargements.", 4000);
   }
   $("card-share").addEventListener("click", () => {
     const file = shown();
-    if (!file) return;
+    if (!file) return toast("Un instant, je prépare le fichier…", 2500);
     const t = card.t;
     const link = `https://lookmiz.com/?voir=${t.planet}_${Math.round(t.lat * 1000)}_${Math.round(t.lon * 1000)}`;
     const text = t.gift ? `${t.name}, un cadeau t'attend ${on(t.planet)} : ${link}` : `Ma trace ${on(t.planet)} : ${link}`;
@@ -2109,8 +2125,10 @@ gl_FragColor=vec4(c,1.);}`;
   });
   $("card-save").addEventListener("click", saveShown);
   $("card-close").addEventListener("click", () => {
+    $("card").hidden = true; // on ferme d'abord, on range ensuite
+    $("toast").hidden = true;
     dropCard();
-    $("card").hidden = true;
+    setZoom(1); // retour à la planète entière
   });
   let typing = 0;
   $("card-msg").addEventListener("input", () => {
@@ -2254,6 +2272,11 @@ gl_FragColor=vec4(c,1.);}`;
   let lastTiles = 0;
   const inverse = new T.Quaternion();
   function frame(now) {
+    requestAnimationFrame(frame);
+    if (!$("card").hidden || !$("info").hidden) {
+      before = now;
+      return;
+    }
     const dt = Math.min(0.05, (now - before) / 1000);
     before = now;
     const alt = camera.position.z - 1;
@@ -2302,7 +2325,6 @@ gl_FragColor=vec4(c,1.);}`;
     renderer.render(scene, camera);
     effects(now, dt);
     placeLabels();
-    requestAnimationFrame(frame);
   }
 
   window.addEventListener("resize", resize);
