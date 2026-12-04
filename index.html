@@ -11,11 +11,11 @@
 <meta property="og:type" content="website"><meta property="og:site_name" content="Lookmiz"><meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="Lookmiz — Laisse ta trace dans l'univers"><meta property="og:description" content="Fais tourner la Terre, la Lune et les planètes, choisis un endroit et laisse ton empreinte dans l'univers."><meta property="og:url" content="https://lookmiz.com/">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Lookmiz","url":"https://lookmiz.com/","inLanguage":"fr","description":"Fais tourner la Terre, la Lune et les planètes, choisis un endroit et laisse ton empreinte dans l'univers."}</script>
-<link rel="icon" href="monde/icon.svg?v=75c32e40" type="image/svg+xml">
+<link rel="icon" href="monde/icon.svg?v=9d64ad7d" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="monde/monde.css?v=75c32e40">
+<link rel="stylesheet" href="monde/monde.css?v=9d64ad7d">
 </head>
 <body>
 <canvas id="space" aria-label="Planète en trois dimensions : faites glisser pour la faire tourner"></canvas>
@@ -49,14 +49,24 @@
 </footer>
 
 <section id="pick" class="panel" hidden>
-  <p id="pick-text">Touche la planète à l'endroit où tu veux ta trace.</p>
+  <p id="pick-text">Touche la planète à l'endroit où tu veux laisser ta trace.</p>
+  <p class="explain" id="pick-explain"></p>
   <button type="button" id="pick-cancel" class="ghost">Annuler</button>
 </section>
 
 <form id="sheet" class="panel" hidden>
   <div class="panel-top"><strong id="where"></strong><button type="button" class="x" id="close" aria-label="Fermer">×</button></div>
-  <label for="who">Ton nom</label>
+  <div id="whom" role="radiogroup" aria-label="Pour qui">
+    <button type="button" data-whom="moi" class="on">Pour moi</button>
+    <button type="button" data-whom="cadeau">Offrir en cadeau</button>
+  </div>
+  <label for="who" id="who-label">Ton nom</label>
   <input id="who" maxlength="24" placeholder="Ton prénom" autocomplete="off" required>
+  <div id="gift" hidden>
+    <input id="from" maxlength="24" placeholder="De la part de (ton prénom)" aria-label="De la part de" autocomplete="off">
+    <input id="word" maxlength="60" placeholder="Ton petit mot : Joyeux anniversaire !" aria-label="Ton petit mot" autocomplete="off">
+  </div>
+  <p class="radio-note" id="radio-note"></p>
   <label>Plus tu donnes, plus ton empreinte brille</label>
   <div id="amounts">
     <button type="button" data-eur="1"><b>1 €</b><span>Étincelle</span></button>
@@ -98,8 +108,10 @@
 </section>
 
 <section id="card" hidden>
-  <div id="card-view"><p id="card-wait">Je prépare ta carte…</p><img id="card-img" alt="Ta carte souvenir"></div>
+  <div id="card-view"><p id="card-wait">Je prépare ta carte…</p><img id="card-img" alt="Ta carte souvenir"><canvas id="film" width="720" height="960" hidden></canvas><video id="film-video" controls loop muted playsinline hidden></video></div>
+  <p id="film-status" role="status" hidden></p>
   <input id="card-msg" maxlength="60" placeholder="Un petit mot (facultatif) : Joyeux anniversaire !" autocomplete="off">
+  <button type="button" class="ghost line" id="card-film">Voir l'animation vidéo</button>
   <button type="button" class="gold" id="card-share">Envoyer</button>
   <p class="card-more"><button type="button" id="card-save" class="ghost">Télécharger</button><button type="button" id="card-close" class="ghost">Fermer</button></p>
 </section>
@@ -114,6 +126,7 @@
     <p>Une trace affiche votre nom et une empreinte sur ce site. Elle est symbolique : elle ne donne aucun droit de propriété sur la Terre, la Lune ou une planète, et n'est pas un don à une association.</p>
     <p>Vous choisissez le montant, de 1 € à 999 €, payé en une fois par Stripe. La taille de l'empreinte dépend du montant. La trace est publiée dès la confirmation du paiement : en payant, vous demandez cette publication immédiate et reconnaissez perdre votre droit de rétractation une fois la trace publiée (article L221-28 du Code de la consommation).</p>
     <p>Depuis l'appareil qui a servi à payer, vous pouvez modifier ou supprimer votre trace à tout moment. La suppression est définitive et sans remboursement. Les noms injurieux, haineux ou publicitaires sont remplacés ou retirés.</p>
+    <p id="radio-info"></p>
     <p>Les étoiles argentées présentent de grandes figures de l'histoire de l'exploration : ce ne sont pas des acheteurs.</p>
     <h4>Données</h4>
     <p>Le nom, l'endroit et le montant d'une trace payée sont enregistrés (Google Cloud, Union européenne) et affichés publiquement. Les images, polices et données proviennent de la NASA, Wikimedia, EOX, jsDelivr et Google Fonts, qui reçoivent votre adresse IP. Audience : Cloudflare Web Analytics, sans cookie.</p>
@@ -125,8 +138,8 @@
 <div id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="monde/legendes.js?v=75c32e40"></script>
-<script src="monde/monde.js?v=75c32e40"></script>
+<script src="monde/legendes.js?v=9d64ad7d"></script>
+<script src="monde/monde.js?v=9d64ad7d"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "cdd9ad7e2e6f44e39d21157ecadb644e"}'></script>
 </body>
 </html>

@@ -9,6 +9,22 @@
   const T = window.THREE;
   const D2R = Math.PI / 180;
 
+  // RADIO : actif depuis l'accord avec la station (confirmé le 4/12/2026). Remettre à false si elle ne transmet plus.
+  const RADIO_LIVE = true;
+  const RADIO = RADIO_LIVE
+    ? {
+        explain: "Ton empreinte dorée y apparaîtra. Après le paiement, notre station radio partenaire émettra un signal avec ton nom et les coordonnées de cet endroit.",
+        note: "Signal radio compris : après le paiement, notre station partenaire émet le nom et les coordonnées de la trace.",
+        info: "Chaque trace payée donne aussi lieu à l'émission, par notre station radio partenaire, d'un signal portant le nom affiché et les coordonnées de l'endroit choisi, qui lui sont communiqués pour cela. Le geste est symbolique : aucune réception n'est garantie.",
+        footer: "lookmiz.com",
+      }
+    : {
+        explain: "Ton empreinte dorée y apparaîtra, rejointe par des ondes radio animées. La vraie transmission radio est en préparation, elle n'est pas encore active.",
+        note: "Ondes radio : animation pour l'instant. La transmission réelle par une station est en préparation et n'est pas encore comprise dans le prix.",
+        info: "La transmission radio réelle est en préparation : elle n'est pas encore active et n'est pas comprise dans le prix. Les ondes affichées sont une animation.",
+        footer: "lookmiz.com  ·  animation",
+      };
+
   // Serveur des traces et du paiement (tant que le paiement est fermé, rien n'est débité)
   const API = "https://lookmiz-traces-82564579505.europe-west1.run.app";
 
@@ -642,7 +658,7 @@ gl_FragColor=vec4(c,1.);}`;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     const panel = $(mode === "sheet" ? "sheet" : mode === "pick" ? "pick" : "dock");
-    top = mode === "sheet" ? 60 : height < 700 ? 90 : 122;
+    top = mode === "sheet" ? 24 : height < 700 ? 90 : 122;
     bottom = height - (panel.offsetHeight || 220);
     const tan = Math.tan((camera.fov / 2) * D2R);
     const free = Math.max(0.28, (bottom - top) / height);
@@ -945,9 +961,11 @@ gl_FragColor=vec4(c,1.);}`;
     $("sheet").hidden = m !== "sheet";
     $("tip").classList.toggle("off", m !== "browse");
     $("tip").hidden = m === "sheet";
+    document.querySelector("header").hidden = m === "sheet"; // la feuille a déjà son titre
     $("tools").hidden = m === "sheet";
     $("night").hidden = m === "sheet" || !current.earth;
-    $("pick-text").textContent = moving ? "Touche le nouvel endroit de ta trace." : "Touche la planète à l'endroit où tu veux ta trace.";
+    $("pick-text").textContent = moving ? "Touche le nouvel endroit de ta trace." : "Touche la planète à l'endroit où tu veux laisser ta trace.";
+    $("pick-explain").textContent = moving ? "" : RADIO.explain;
     resize();
   }
   function cancel() {
@@ -1000,6 +1018,20 @@ gl_FragColor=vec4(c,1.);}`;
   $("leave").addEventListener("click", () => setMode("pick"));
   $("pick-cancel").addEventListener("click", cancel);
   $("close").addEventListener("click", cancel);
+  // pour moi, ou offerte à quelqu'un
+  let gift = false;
+  $("whom").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-whom]");
+    if (!b) return;
+    gift = b.dataset.whom === "cadeau";
+    for (const x of $("whom").children) x.classList.toggle("on", x === b);
+    $("gift").hidden = !gift;
+    $("who-label").textContent = gift ? "Prénom de la personne" : "Ton nom";
+    $("who").placeholder = gift ? "Prénom de la personne à qui tu l'offres" : "Ton prénom";
+    resize();
+  });
+  $("radio-note").textContent = RADIO.note;
+  $("radio-info").textContent = RADIO.info;
   const choice = (b) => {
     for (const x of $("amounts").children) x.classList.toggle("on", x === b);
     $("other").classList.toggle("on", !b);
@@ -1033,6 +1065,11 @@ gl_FragColor=vec4(c,1.);}`;
     const name = $("who").value.trim().slice(0, 24);
     if (!draft || !name) return $("who").focus();
     const trace = { planet: current.id, lat: +draft.lat.toFixed(3), lon: +draft.lon.toFixed(3), name, amount, at: Date.now() };
+    if (gift) {
+      const from = $("from").value.trim().slice(0, 24);
+      if (!from) return $("from").focus();
+      trace.gift = { from, word: $("word").value.trim().slice(0, 60) };
+    }
     if (payLink) {
       $("send").disabled = true;
       return pay(trace);
@@ -1044,8 +1081,8 @@ gl_FragColor=vec4(c,1.);}`;
     buildTraces();
     buildLabels();
     updateMine();
-    celebrate(trace);
-    setTimeout(() => openCard(trace), 1900);
+    celebrate(trace, true);
+    setTimeout(() => openCard(trace, true), 3900);
   });
   // retour arrière depuis la page de paiement
   window.addEventListener("pageshow", (e) => {
@@ -1191,7 +1228,7 @@ gl_FragColor=vec4(c,1.);}`;
   $("mine-close").addEventListener("click", closePanels);
   $("own-close").addEventListener("click", closePanels);
   $("own-card").addEventListener("click", () => openCard(owned));
-  $("own-pay").addEventListener("click", () => pay({ planet: owned.planet, lat: owned.lat, lon: owned.lon, name: owned.name, amount: owned.amount }));
+  $("own-pay").addEventListener("click", () => pay({ planet: owned.planet, lat: owned.lat, lon: owned.lon, name: owned.name, amount: owned.amount, gift: owned.gift }));
   $("own-edit").addEventListener("click", () => {
     $("own-actions").hidden = true;
     $("own-form").hidden = false;
@@ -1236,17 +1273,77 @@ gl_FragColor=vec4(c,1.);}`;
       flying.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 70, life: 0, span: 0.8 + Math.random(), r: 1 + Math.random() * 2.4 });
     }
   }
-  function celebrate(t) {
+  const RADIO_MS = 1900; // temps de trajet de l'onde à l'écran
+  const signals = [];
+  // l'onde radio : une antenne, puis des arcs qui filent en courbe jusqu'à l'endroit visé
+  function beam(g, ox, oy, tx, ty, p, alpha, u) {
+    const cx = ox + (tx - ox) * 0.12;
+    const cy = ty - 90 * u;
+    const at = (k) => [(1 - k) ** 2 * ox + 2 * (1 - k) * k * cx + k * k * tx, (1 - k) ** 2 * oy + 2 * (1 - k) * k * cy + k * k * ty];
+    const heading = (k) => Math.atan2((1 - k) * (cy - oy) + k * (ty - cy), (1 - k) * (cx - ox) + k * (tx - cx));
+    const ink = (a) => `rgba(255,230,165,${Math.max(0, a * alpha)})`;
+    g.save();
+    g.lineCap = "round";
+    g.shadowColor = "rgba(255,196,90,.9)";
+    g.shadowBlur = 8 * u;
+    g.strokeStyle = ink(0.45);
+    g.lineWidth = 1.3 * u;
+    g.setLineDash([3 * u, 7 * u]);
+    g.beginPath();
+    g.moveTo(ox, oy);
+    for (let i = 1; i <= 36; i++) g.lineTo(...at((Math.max(0, Math.min(1, p)) * i) / 36));
+    g.stroke();
+    g.setLineDash([]);
+    for (let j = 0; j < 6; j++) {
+      const k = p - j * 0.11;
+      if (k <= 0 || k >= 1) continue;
+      const [x, y] = at(k);
+      const a = heading(k);
+      g.strokeStyle = ink(1 - j * 0.13);
+      g.lineWidth = (3.2 - j * 0.32) * u;
+      g.beginPath();
+      g.arc(x, y, (8 + 18 * k) * u, a - 0.75, a + 0.75);
+      g.stroke();
+    }
+    // le pylône en treillis, et ses ondes de part et d'autre
+    g.strokeStyle = ink(1);
+    g.lineWidth = 1.7 * u;
+    g.beginPath();
+    g.moveTo(ox - 9 * u, oy + 28 * u);
+    g.lineTo(ox, oy);
+    g.lineTo(ox + 9 * u, oy + 28 * u);
+    g.lineTo(ox - 6.4 * u, oy + 20 * u);
+    g.lineTo(ox + 4.2 * u, oy + 13 * u);
+    g.lineTo(ox - 2.3 * u, oy + 7 * u);
+    g.stroke();
+    g.fillStyle = ink(1);
+    g.beginPath();
+    g.arc(ox, oy, 3 * u, 0, 7);
+    g.fill();
+    for (let j = 0; j < 3; j++) {
+      const k = (Math.abs(p) * 2.4 + j / 3) % 1;
+      g.strokeStyle = ink(1 - k);
+      for (const side of [0, Math.PI]) {
+        g.beginPath();
+        g.arc(ox, oy, (7 + 21 * k) * u, side - 0.75, side + 0.75);
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
+  function celebrate(t, radio) {
     flyTo(t.lat, t.lon);
     const n = vec(t.lat, t.lon);
+    const hit = radio ? RADIO_MS : 550;
+    if (radio) signals.push({ n, planet: t.planet, start: performance.now() });
     for (let i = 0; i < 3; i++) {
       const wave = new T.Mesh(new T.RingGeometry(0.86, 1, 64), new T.MeshBasicMaterial({ color: 0xffdc8a, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
       wave.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), n);
       wave.position.copy(n).multiplyScalar(1.012);
       globe.add(wave);
-      waves.push({ wave, start: performance.now() + 500 + i * 330 });
+      waves.push({ wave, start: performance.now() + hit - 50 + i * 330 });
     }
-    setTimeout(() => sparks(width / 2, (top + bottom) / 2), 550);
+    setTimeout(() => sparks(width / 2, (top + bottom) / 2), hit);
   }
   function effects(now, dt) {
     if (fx.width !== width || fx.height !== height) [fx.width, fx.height] = [width, height];
@@ -1287,6 +1384,16 @@ gl_FragColor=vec4(c,1.);}`;
         fg.fill();
       }
     }
+    for (let i = signals.length - 1; i >= 0; i--) {
+      const s = signals[i];
+      const age = (now - s.start) / RADIO_MS;
+      if (age > 1.6 || s.planet !== current.id) {
+        signals.splice(i, 1);
+        continue;
+      }
+      const v = s.n.clone().multiplyScalar(1.012).applyMatrix4(globe.matrixWorld).project(camera);
+      beam(fg, 40, bottom - 84, ((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height, age, Math.min(1, age * 6, (1.6 - age) * 2.4), 1);
+    }
     const alt = camera.position.z - 1;
     for (let i = waves.length - 1; i >= 0; i--) {
       const { wave, start } = waves[i];
@@ -1306,7 +1413,7 @@ gl_FragColor=vec4(c,1.);}`;
 
   /* ================= carte souvenir ================= */
   // photo de la planète entière, tournée vers l'endroit de la trace
-  function snapshot(t) {
+  function snapshot(t, bare) {
     const p = current;
     const S = 900;
     const keep = { ratio: renderer.getPixelRatio(), rx: globe.rotation.x, ry: globe.rotation.y, z: camera.position.z, near: camera.near, night: shared.night.value, cloud: cloudMat.uniforms.opacity.value, halo: halo.visible, lines: borders.material.opacity };
@@ -1330,6 +1437,7 @@ gl_FragColor=vec4(c,1.);}`;
     mark.scale.setScalar(Math.max(0.045, sizeFor(t.amount) * 2.4));
     mark.position.copy(mark.userData.n).multiplyScalar(1.015);
     globe.add(mark);
+    mark.visible = !bare; // pour la vidéo, l'empreinte arrive après l'onde
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
     shared.sunLocal.value.copy(SUN).applyQuaternion(inverse.copy(globe.quaternion).invert());
@@ -1439,7 +1547,7 @@ gl_FragColor=vec4(c,1.);}`;
       g.fillText(text, W / 2, y);
     };
     write2("L O O K M I Z", 122, 28, "bold", gold);
-    write2(`Ma trace ${on(t.planet)}`, 184, 42, "italic", "#dce3ff");
+    write2(t.gift ? `Un cadeau pour toi ${on(t.planet)}` : `Ma trace ${on(t.planet)}`, 184, 42, "italic", "#dce3ff");
     g.shadowColor = "rgba(0,0,0,.6)";
     g.shadowBlur = 18;
     write2(t.name, 280, 98, "bold", gold);
@@ -1492,11 +1600,173 @@ gl_FragColor=vec4(c,1.);}`;
     }
     g.globalAlpha = 1;
     const date = new Date(t.at || Date.now()).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-    write2(where, 1112, 46, "normal", "#ffffff");
-    write2(`${degrees(t.lat, "N", "S")}  ·  ${degrees(t.lon, "E", "O")}  ·  ${date}`, 1158, 25, "normal", "#a9b4de");
-    if (message) write2(`« ${message} »`, 1220, 38, "italic", "#ffe9ad", 920);
-    write2("lookmiz.com", message ? 1278 : 1250, 28, "bold", gold);
+    const full = message && t.gift; // un mot et une signature : on resserre
+    write2(where, full ? 1098 : 1112, 46, "normal", "#ffffff");
+    write2(`${degrees(t.lat, "N", "S")}  ·  ${degrees(t.lon, "E", "O")}  ·  ${date}`, full ? 1140 : 1158, 25, "normal", "#a9b4de");
+    if (message) write2(`« ${message} »`, full ? 1195 : 1220, 38, "italic", "#ffe9ad", 920);
+    if (t.gift) write2(`De la part de ${t.gift.from}`, full ? 1237 : 1215, 30, "italic", "#dce3ff");
+    write2("lookmiz.com", full ? 1285 : message || t.gift ? 1275 : 1250, 28, "bold", gold);
     return cv;
+  }
+
+  /* ================= l'animation vidéo ================= */
+  const FILM_S = 8; // secondes
+  const FILM_TYPE = window.MediaRecorder && HTMLCanvasElement.prototype.captureStream ? ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((x) => MediaRecorder.isTypeSupported(x)) : null;
+  // dessine l'instant s de l'animation (720 × 960)
+  function drawFilm(g, s, job) {
+    const W = 720;
+    const H = 960;
+    const t = job.t;
+    const step = (from, to) => {
+      const k = Math.max(0, Math.min(1, (s - from) / (to - from)));
+      return k * k * (3 - 2 * k);
+    };
+    const rnd = (i) => {
+      const x = Math.sin(i * 91.7 + 5.3) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    const circle = (x, y, r) => {
+      g.beginPath();
+      g.arc(x, y, Math.max(0, r), 0, 7);
+    };
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#0d1536");
+    bg.addColorStop(0.55, "#060a1d");
+    bg.addColorStop(1, "#010207");
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = "#fff";
+    for (let i = 0; i < 170; i++) {
+      g.globalAlpha = (0.2 + rnd(i * 3 + 2) * 0.6) * (0.7 + 0.3 * Math.sin(s * 3 + i));
+      circle(rnd(i * 3) * W, rnd(i * 3 + 1) * H, rnd(i * 7) < 0.93 ? 0.9 : 1.8);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    const sky = g.createRadialGradient(360, 470, 80, 360, 470, 370);
+    sky.addColorStop(0, "rgba(86,122,255,.34)");
+    sky.addColorStop(1, "rgba(86,122,255,0)");
+    g.fillStyle = sky;
+    g.fillRect(0, 0, W, H);
+
+    // la planète approche
+    const arrive = step(0.1, 1.6);
+    const size = 600 * (0.72 + 0.28 * arrive) * (1 + 0.035 * step(3.5, FILM_S));
+    const px = 360 - size / 2;
+    const py = 470 - size / 2;
+    g.globalAlpha = arrive;
+    g.drawImage(job.bare.image, px, py, size, size);
+    g.globalAlpha = 1;
+    const sx = px + (job.bare.x * size) / 900;
+    const sy = py + (job.bare.y * size) / 900;
+
+    // l'onde radio
+    const radio = step(1.2, 1.6) * (1 - step(3.8, 4.5));
+    if (radio > 0) beam(g, 74, 724, sx, sy, (s - 1.5) / 1.9, radio, 1.5);
+
+    // l'impact, puis l'empreinte
+    const since = s - 3.5;
+    if (since > 0) {
+      const flash = Math.max(0, 1 - since / 0.7);
+      const glow = g.createRadialGradient(sx, sy, 2, sx, sy, 60 + 190 * Math.min(1, since));
+      glow.addColorStop(0, `rgba(255,244,205,${0.55 * flash + 0.3 + 0.08 * Math.sin(s * 5)})`);
+      glow.addColorStop(0.3, `rgba(255,200,100,${0.4 * flash + 0.08})`);
+      glow.addColorStop(1, "rgba(255,180,80,0)");
+      g.fillStyle = glow;
+      circle(sx, sy, 60 + 190 * Math.min(1, since));
+      g.fill();
+      for (let i = 0; i < 3; i++) {
+        const k = (since - i * 0.28) / 1.2;
+        if (k <= 0 || k >= 1) continue;
+        g.strokeStyle = `rgba(255,228,160,${1 - k})`;
+        g.lineWidth = 5 * (1 - k) + 1;
+        circle(sx, sy, 14 + 170 * k);
+        g.stroke();
+      }
+      for (let i = 0; i < 70; i++) {
+        const span = 0.7 + rnd(i + 400) * 1.1;
+        if (since > span) continue;
+        const a = rnd(i + 100) * Math.PI * 2;
+        const v = 60 + rnd(i + 200) * 230;
+        g.fillStyle = `rgba(255,${205 + Math.round(rnd(i + 300) * 45)},130,${1 - since / span})`;
+        circle(sx + Math.cos(a) * v * since, sy + (Math.sin(a) * v - 80) * since + 90 * since * since, (1 + rnd(i + 500) * 3) * (1 - since / span) + 0.5);
+        g.fill();
+      }
+      const drop = Math.min(1, since / 0.55);
+      const big = 1 + 3.2 * (1 - drop) ** 3;
+      g.save();
+      g.translate(sx, sy);
+      g.rotate(((((t.lon * 7 + t.lat * 13) % 40) - 20) * -Math.PI) / 180);
+      g.globalAlpha = Math.min(1, since / 0.2);
+      g.shadowColor = "rgba(255,214,120,.95)";
+      g.shadowBlur = 22;
+      g.drawImage(footImage.image, -19 * big, -38 * big, 38 * big, 76 * big);
+      g.restore();
+    }
+
+    // la loupe sur l'endroit exact
+    const lens = step(4.5, 5.3);
+    if (job.near && lens > 0) {
+      const cx = 566;
+      const cy = 640;
+      const r = 112 * (0.6 + 0.4 * lens);
+      const a = Math.atan2(sy - cy, sx - cx);
+      g.globalAlpha = lens;
+      g.setLineDash([4, 8]);
+      g.strokeStyle = "#f4d58d";
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.moveTo(sx - Math.cos(a) * 36, sy - Math.sin(a) * 36);
+      g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      g.stroke();
+      g.setLineDash([]);
+      g.save();
+      circle(cx, cy, r);
+      g.clip();
+      g.fillStyle = "#101830";
+      g.fillRect(cx - r, cy - r, r * 2, r * 2);
+      const z = 1 + 0.18 * step(4.5, FILM_S);
+      g.drawImage(job.near, cx - r * z, cy - r * z, r * 2 * z, r * 2 * z);
+      g.shadowColor = "rgba(0,0,0,.75)";
+      g.shadowBlur = 14;
+      g.drawImage(footImage.image, cx - 23, cy - 46, 46, 92);
+      g.restore();
+      g.strokeStyle = "#f4d58d";
+      g.lineWidth = 4;
+      circle(cx, cy, r);
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+
+    // cadre et textes
+    const gold = g.createLinearGradient(130, 0, 590, 0);
+    gold.addColorStop(0, "#d2a448");
+    gold.addColorStop(0.5, "#fff0bd");
+    gold.addColorStop(1, "#d2a448");
+    g.strokeStyle = gold;
+    g.lineWidth = 2;
+    g.strokeRect(18, 18, W - 36, H - 36);
+    g.textAlign = "center";
+    const text = (words, y, px2, style, fill, alpha) => {
+      if (alpha <= 0 || !words) return;
+      let k = px2;
+      do {
+        g.font = `${style} ${k}px Georgia, "Times New Roman", serif`;
+        k -= 2;
+      } while (g.measureText(words).width > 630 && k > 12);
+      g.globalAlpha = alpha;
+      g.fillStyle = fill;
+      g.fillText(words, W / 2, y + (1 - alpha) * 14);
+      g.globalAlpha = 1;
+    };
+    text("L O O K M I Z", 60, 19, "bold", gold, step(0, 0.7));
+    text(t.gift ? "Un cadeau pour" : `Ma trace ${on(t.planet)}`, 102, 30, "italic", "#dce3ff", step(0.4, 1.1));
+    text(t.name, 172, 68, "bold", gold, step(0.7, 1.5));
+    text("Par les ondes radio…", 806, 28, "italic", "#ffe9ad", step(1.4, 1.9) * (1 - step(3.4, 3.9)));
+    const world = planetOf(t.planet).name;
+    text(t.gift && job.where !== world ? `${job.where} · ${world}` : job.where, 802, 30, "normal", "#ffffff", step(4.2, 5));
+    text(job.words && `« ${job.words} »`, 850, 32, "italic", "#ffe9ad", step(5.4, 6.2));
+    text(t.gift && `De la part de ${t.gift.from}`, job.words ? 888 : 852, 25, "italic", "#dce3ff", step(5.9, 6.7));
+    text(RADIO.footer, 924, 18, "bold", gold, step(0.4, 1.1));
   }
   let card = null;
   function renderCard() {
@@ -1508,45 +1778,143 @@ gl_FragColor=vec4(c,1.);}`;
     job.file = null;
     cv.toBlob((blob) => (job.file = new File([blob], "ma-trace-lookmiz.png", { type: "image/png" })), "image/png");
   }
-  async function openCard(t) {
+  async function openCard(t, animate) {
+    dropCard();
     const job = (card = { t });
     $("mine").hidden = true;
     $("card").hidden = false;
     $("card-img").removeAttribute("src");
     $("card-wait").hidden = false;
-    $("card-msg").value = "";
+    $("card-msg").value = (t.gift && t.gift.word) || "";
+    showView("card");
+    $("card-film").hidden = !FILM_TYPE;
+    $("card-film").disabled = true;
     if (current.id !== t.planet) choose(planetOf(t.planet));
     for (let i = 0; i < 60 && !cache.has(t.planet); i++) await new Promise((ok) => setTimeout(ok, 250));
     const [near, where] = await Promise.all([closeUp(t), placeName(t)]);
     if (card !== job) return;
     job.shot = snapshot(t);
+    job.bare = snapshot(t, true);
     job.near = near;
     job.where = where;
     renderCard();
+    $("card-film").disabled = false;
+    if (animate) playFilm();
   }
-  function saveCard() {
-    if (!card || !card.file) return;
+
+  // ce qui est affiché : la carte, la vidéo en cours d'enregistrement, ou la vidéo prête
+  function showView(view) {
+    if (!card) return;
+    card.view = view;
+    const video = $("film-video");
+    $("card-img").hidden = view !== "card";
+    $("film").hidden = view !== "recording";
+    video.hidden = view !== "film";
+    if (view === "film") {
+      if (video.getAttribute("src") !== card.filmUrl) video.src = card.filmUrl;
+      video.play().catch(() => {});
+    } else video.pause();
+    $("card-msg").hidden = view !== "card";
+    $("film-status").hidden = view === "card";
+    if (view === "film") $("film-status").textContent = "Ta vidéo est prête : envoie-la ou télécharge-la.";
+    $("card-film").textContent = view === "card" ? "Voir l'animation vidéo" : "Revenir à la carte";
+    $("card-share").textContent = view === "card" ? "Envoyer la carte" : "Envoyer la vidéo";
+    $("card-share").disabled = $("card-save").disabled = view === "recording";
+  }
+  let take = null; // enregistrement en cours
+  function stopTake() {
+    if (!take) return;
+    const run = take;
+    take = null;
+    cancelAnimationFrame(run.frame);
+    if (run.recorder.state !== "inactive") run.recorder.stop();
+  }
+  function dropCard() {
+    stopTake();
+    const video = $("film-video");
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    if (card && card.filmUrl) URL.revokeObjectURL(card.filmUrl);
+    card = null;
+  }
+  // joue l'animation et l'enregistre en même temps
+  function playFilm() {
+    const job = card;
+    if (!job || !job.bare || !FILM_TYPE) return;
+    const words = $("card-msg").value.trim();
+    stopTake();
+    if (job.film && job.words === words) return showView("film");
+    job.words = words;
+    job.film = null;
+    const film = $("film");
+    const g = film.getContext("2d");
+    drawFilm(g, 0, job);
+    let recorder;
+    try {
+      recorder = new MediaRecorder(film.captureStream(30), { mimeType: FILM_TYPE, videoBitsPerSecond: 5000000 });
+      recorder.start();
+    } catch (e) {
+      $("card-film").hidden = true;
+      return toast("La vidéo n'est pas possible sur cet appareil : la carte reste disponible.", 5000);
+    }
+    const run = (take = { recorder });
+    const parts = [];
+    recorder.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    recorder.onstop = () => {
+      if (take !== run || card !== job) return; // abandonnée
+      take = null;
+      const type = FILM_TYPE.split(";")[0];
+      job.film = new File(parts, `ma-trace-lookmiz.${type.endsWith("mp4") ? "mp4" : "webm"}`, { type });
+      if (job.filmUrl) URL.revokeObjectURL(job.filmUrl);
+      job.filmUrl = URL.createObjectURL(job.film);
+      showView("film");
+    };
+    showView("recording");
+    const start = performance.now();
+    const next = (now) => {
+      const s = Math.max(0, (now - start) / 1000);
+      drawFilm(g, Math.min(s, FILM_S), job);
+      $("film-status").textContent = `Ta vidéo s'enregistre… ${Math.max(1, Math.ceil(FILM_S - s))} s`;
+      if (s < FILM_S + 0.2) run.frame = requestAnimationFrame(next);
+      else recorder.stop();
+    };
+    run.frame = requestAnimationFrame(next);
+  }
+  $("card-film").addEventListener("click", () => {
+    if (!card) return;
+    if (card.view === "card") return playFilm();
+    stopTake();
+    showView("card");
+  });
+
+  const shown = () => card && (card.view === "film" ? card.film : card.file);
+  function saveShown() {
+    const file = shown();
+    if (!file) return;
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(card.file);
-    a.download = card.file.name;
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 20000);
   }
   $("card-share").addEventListener("click", () => {
-    if (!card || !card.file) return;
+    const file = shown();
+    if (!file) return;
     const t = card.t;
     const link = `https://lookmiz.com/?voir=${t.planet}_${Math.round(t.lat * 1000)}_${Math.round(t.lon * 1000)}`;
-    if (navigator.canShare && navigator.canShare({ files: [card.file] })) navigator.share({ files: [card.file], text: `Ma trace ${on(t.planet)} : ${link}` }).catch(() => {});
+    const text = t.gift ? `${t.name}, un cadeau t'attend ${on(t.planet)} : ${link}` : `Ma trace ${on(t.planet)} : ${link}`;
+    if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], text }).catch(() => {});
     else {
-      saveCard();
-      toast("La carte est enregistrée : tu peux l'envoyer à qui tu veux.", 5000);
+      saveShown();
+      toast(`La ${card.view === "film" ? "vidéo" : "carte"} est enregistrée : tu peux l'envoyer à qui tu veux.`, 5000);
     }
   });
-  $("card-save").addEventListener("click", saveCard);
+  $("card-save").addEventListener("click", saveShown);
   $("card-close").addEventListener("click", () => {
-    card = null;
+    dropCard();
     $("card").hidden = true;
   });
   let typing = 0;
@@ -1770,8 +2138,9 @@ gl_FragColor=vec4(c,1.);}`;
   if (back) {
     const bought0 = pending;
     toast("Merci ! Ta trace apparaît dans quelques instants.", 7000);
-    setTimeout(() => openCard(bought0), 900);
-  }
+    setTimeout(() => celebrate(bought0, true), 1200);
+    setTimeout(() => openCard(bought0, true), 4800);
+  } else if (target) setTimeout(() => celebrate(target, true), 1200); // lien reçu : l'onde mène à la trace
   sendText();
   updateMine();
   refreshServer();
@@ -1790,6 +2159,7 @@ gl_FragColor=vec4(c,1.);}`;
       if (alt) setZoom((baseDistance - 1) / alt);
     },
     tap: (x, y) => tap(x, y),
+    radio: (lat, lon) => celebrate({ planet: current.id, lat, lon }, true),
     state: () => ({ id: current.id, zoom, alt: camera.position.z - 1, mode, loaded: cache.has(current.id), relief: shared.hasHeight.value, tiles: [...tiles.values()].filter((t) => t.planet === current.id && t.state === "ok").length, failed: [...tiles.values()].filter((t) => t.state === "fail").length, labels: tags.length, traces: traces.children.length }),
   };
 })();
