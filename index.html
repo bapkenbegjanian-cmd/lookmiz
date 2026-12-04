@@ -3,83 +3,129 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#03040a">
-<title>Lookmiz — Laisse ta trace sur une planète</title>
-<meta name="description" content="Fais tourner la Terre, la Lune et les planètes en 3D, choisis un endroit et laisse ta trace.">
+<meta name="theme-color" content="#030309">
+<title>Lookmiz — Laisse ta trace dans l'univers</title>
+<meta name="description" content="Fais tourner la Terre, la Lune et les planètes, choisis un endroit et laisse ton empreinte dans l'univers.">
 <meta name="google-site-verification" content="tPkA79ZQCeMVM4kRewvgCNKZUg0uWoztpdDwAbVpFfc">
 <link rel="canonical" href="https://lookmiz.com/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Lookmiz"><meta property="og:locale" content="fr_FR">
-<meta property="og:title" content="Lookmiz — Laisse ta trace sur une planète"><meta property="og:description" content="Fais tourner la Terre, la Lune et les planètes en 3D, choisis un endroit et laisse ta trace."><meta property="og:url" content="https://lookmiz.com/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Lookmiz","url":"https://lookmiz.com/","inLanguage":"fr","description":"Fais tourner la Terre, la Lune et les planètes en 3D, choisis un endroit et laisse ta trace."}</script>
-<link rel="icon" href="ciel/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="monde/monde.css?v=b2e9cd28">
+<meta property="og:title" content="Lookmiz — Laisse ta trace dans l'univers"><meta property="og:description" content="Fais tourner la Terre, la Lune et les planètes, choisis un endroit et laisse ton empreinte dans l'univers."><meta property="og:url" content="https://lookmiz.com/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Lookmiz","url":"https://lookmiz.com/","inLanguage":"fr","description":"Fais tourner la Terre, la Lune et les planètes, choisis un endroit et laisse ton empreinte dans l'univers."}</script>
+<link rel="icon" href="monde/icon.svg?v=e021d0ff" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="monde/monde.css?v=e021d0ff">
 </head>
 <body>
 <canvas id="space" aria-label="Planète en trois dimensions : faites glisser pour la faire tourner"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
 <div id="labels"></div>
 
+<div id="intro" aria-hidden="true">
+  <p class="brand">LOOKMIZ</p>
+  <i></i>
+  <h2>Laisse ta trace<br>dans l'univers</h2>
+</div>
+
 <header>
+  <p class="brand">LOOKMIZ</p>
   <h1 id="planet-name">La Terre</h1>
-  <p id="tip">Fais tourner avec le doigt. Écarte deux doigts pour zoomer.</p>
+  <p id="tip">Fais tourner avec le doigt, écarte deux doigts pour t'approcher</p>
 </header>
-<p id="loading">Chargement…</p>
+<button type="button" id="about" aria-label="Informations">i</button>
+<button type="button" id="night">Voir la nuit</button>
 <div id="tools">
   <button type="button" id="zoom-in" aria-label="Zoomer">+</button>
   <button type="button" id="zoom-out" aria-label="Dézoomer">−</button>
 </div>
-<button type="button" id="night" class="chip">Voir la nuit</button>
+<p id="loading">Chargement…</p>
 
 <footer id="dock">
+  <p id="invite"></p>
   <div id="planets" role="tablist" aria-label="Choisir une planète"></div>
   <button type="button" id="leave" class="gold">Laisser ma trace</button>
-  <p class="links"><button type="button" id="mine-open" hidden>Mes traces</button><a href="direct/" id="sky-link">Voir le ciel en direct</a><button type="button" id="about">Crédits</button><a href="legal/">Mentions légales</a></p>
+  <button type="button" id="mine-open" hidden>Mes traces</button>
 </footer>
 
-<section id="pick" hidden>
-  <p>Touche la planète à l'endroit où tu veux ta trace.</p>
-  <button type="button" id="pick-cancel">Annuler</button>
+<section id="pick" class="panel" hidden>
+  <p id="pick-text">Touche la planète à l'endroit où tu veux ta trace.</p>
+  <button type="button" id="pick-cancel" class="ghost">Annuler</button>
 </section>
 
-<form id="sheet" hidden>
-  <div class="sheet-top"><strong id="where"></strong><button type="button" id="close" aria-label="Fermer">×</button></div>
+<form id="sheet" class="panel" hidden>
+  <div class="panel-top"><strong id="where"></strong><button type="button" class="x" id="close" aria-label="Fermer">×</button></div>
   <label for="who">Ton nom</label>
   <input id="who" maxlength="24" placeholder="Ton prénom" autocomplete="off" required>
-  <label>Combien veux-tu donner ? Plus tu donnes, plus ta trace est grande.</label>
+  <label>Plus tu donnes, plus ton empreinte brille</label>
   <div id="amounts">
-    <button type="button" data-eur="1">1 €</button>
-    <button type="button" data-eur="5" class="on">5 €</button>
-    <button type="button" data-eur="20">20 €</button>
-    <button type="button" data-eur="50">50 €</button>
-    <input id="other" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Autre" aria-label="Autre montant en euros">
+    <button type="button" data-eur="1"><b>1 €</b><span>Étincelle</span></button>
+    <button type="button" data-eur="5" class="on"><b>5 €</b><span>Étoile</span></button>
+    <button type="button" data-eur="20"><b>20 €</b><span>Comète</span></button>
+    <button type="button" data-eur="50"><b>50 €</b><span>Galaxie</span></button>
   </div>
-  <button type="submit" class="gold" id="send">Valider ma trace · 5 €</button>
-  <p class="small" id="pay-note">Essai : le paiement n'est pas encore ouvert, rien ne sera débité.</p>
-  <p class="small" id="terms" hidden>En payant, tu demandes la publication immédiate de ta trace et tu acceptes les <a href="legal/">conditions</a>.</p>
-  <p class="small">La trace est symbolique : elle existe sur ce site et ne donne aucun droit sur la planète.</p>
+  <input id="other" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Autre montant (€)" aria-label="Autre montant en euros">
+  <button type="submit" class="gold" id="send">Laisser ma trace · 5 €</button>
+  <p class="small" id="pay-note">Le paiement ouvre bientôt : rien n'est débité pour l'instant.</p>
+  <p class="small" id="terms" hidden>En payant, tu demandes la publication immédiate de ta trace et tu acceptes les <button type="button" class="link" id="terms-link">conditions</button>.</p>
 </form>
 
-<section id="mine" hidden>
-  <div class="sheet-top"><strong>Mes traces</strong><button type="button" class="x" id="mine-close" aria-label="Fermer">×</button></div>
+<section id="own" class="panel" hidden>
+  <div class="panel-top"><strong id="own-name"></strong><button type="button" class="x" id="own-close" aria-label="Fermer">×</button></div>
+  <p class="small left" id="own-where"></p>
+  <div id="own-actions">
+    <button type="button" id="own-edit" class="ghost">Modifier le nom</button>
+    <button type="button" id="own-move" class="ghost">Déplacer</button>
+    <button type="button" id="own-card" class="ghost line">Ma carte</button>
+    <button type="button" id="own-delete" class="ghost">Supprimer</button>
+  </div>
+  <form id="own-form" hidden>
+    <input id="own-input" maxlength="24" autocomplete="off" required aria-label="Nouveau nom">
+    <button type="submit" class="gold">Enregistrer</button>
+  </form>
+</section>
+
+<section id="story" class="panel" hidden>
+  <div class="panel-top"><span class="kicker">Grande figure</span><button type="button" class="x" id="story-close" aria-label="Fermer">×</button></div>
+  <h3 id="story-name"></h3>
+  <p id="story-text"></p>
+</section>
+
+<section id="mine" class="panel" hidden>
+  <div class="panel-top"><strong>Mes traces</strong><button type="button" class="x" id="mine-close" aria-label="Fermer">×</button></div>
   <ul id="mine-list"></ul>
-  <p class="small" id="mine-note"></p>
 </section>
 
 <section id="card" hidden>
   <div id="card-view"><p id="card-wait">Je prépare ta carte…</p><img id="card-img" alt="Ta carte souvenir"></div>
   <input id="card-msg" maxlength="60" placeholder="Un petit mot (facultatif) : Joyeux anniversaire !" autocomplete="off">
   <button type="button" class="gold" id="card-share">Envoyer</button>
-  <p class="card-more"><button type="button" id="card-save">Télécharger</button><button type="button" id="card-close">Fermer</button></p>
+  <p class="card-more"><button type="button" id="card-save" class="ghost">Télécharger</button><button type="button" id="card-close" class="ghost">Fermer</button></p>
+</section>
+
+<section id="info" hidden>
+  <div>
+    <button type="button" class="x" id="info-close" aria-label="Fermer">×</button>
+    <h3>Informations</h3>
+    <h4>Éditeur et hébergement</h4>
+    <p>Lookmiz. Site hébergé par GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.</p>
+    <h4>Les traces : conditions de vente</h4>
+    <p>Une trace affiche votre nom et une empreinte sur ce site. Elle est symbolique : elle ne donne aucun droit de propriété sur la Terre, la Lune ou une planète, et n'est pas un don à une association.</p>
+    <p>Vous choisissez le montant, de 1 € à 999 €, payé en une fois par Stripe. La taille de l'empreinte dépend du montant. La trace est publiée dès la confirmation du paiement : en payant, vous demandez cette publication immédiate et reconnaissez perdre votre droit de rétractation une fois la trace publiée (article L221-28 du Code de la consommation).</p>
+    <p>Depuis l'appareil qui a servi à payer, vous pouvez modifier ou supprimer votre trace à tout moment. La suppression est définitive et sans remboursement. Les noms injurieux, haineux ou publicitaires sont remplacés ou retirés.</p>
+    <p>Les étoiles argentées présentent de grandes figures de l'histoire de l'exploration : ce ne sont pas des acheteurs.</p>
+    <h4>Données</h4>
+    <p>Le nom, l'endroit et le montant d'une trace payée sont enregistrés (Google Cloud, Union européenne) et affichés publiquement. Les images, polices et données proviennent de la NASA, Wikimedia, EOX, jsDelivr et Google Fonts, qui reçoivent votre adresse IP. Audience : Cloudflare Web Analytics, sans cookie.</p>
+    <h4>Crédits</h4>
+    <p>NASA / GSFC / Arizona State University (Lune), NASA (Terre « Blue Marble » et de nuit, Mars, Mercure, relief). Terre en détail : Sentinel-2 cloudless, s2maps.eu par EOX IT Services GmbH (contient des données Copernicus Sentinel modifiées, 2016 et 2017), CC BY 4.0. Nuages, Vénus, Jupiter, Saturne, Uranus, Neptune : Solar System Scope, CC BY 4.0. Pays et villes : Natural Earth. Affichage : three.js.</p>
+  </div>
 </section>
 
 <div id="toast" role="status" hidden></div>
 
-<div id="credits" hidden>
-  <p>Photos : NASA / GSFC / Arizona State University (Lune), NASA (Mars, Mercure, Terre « Blue Marble »). Terre en détail : Sentinel-2 cloudless, s2maps.eu par EOX IT Services GmbH (contient des données Copernicus Sentinel modifiées, 2016 et 2017), CC BY 4.0. Relief : NASA (LOLA, MOLA, MESSENGER). Nuages, Vénus, Jupiter, Saturne, Uranus, Neptune : Solar System Scope (CC BY 4.0), couleurs de Vénus et Neptune adoucies. Lumières de nuit : NASA. Pays et villes : Natural Earth. Affichage : three.js.</p>
-  <button type="button" id="credits-close">Fermer</button>
-</div>
-
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="monde/monde.js?v=b2e9cd28"></script>
+<script src="monde/legendes.js?v=e021d0ff"></script>
+<script src="monde/monde.js?v=e021d0ff"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "cdd9ad7e2e6f44e39d21157ecadb644e"}'></script>
 </body>
 </html>

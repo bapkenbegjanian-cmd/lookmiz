@@ -9,7 +9,7 @@
   const T = window.THREE;
   const D2R = Math.PI / 180;
 
-  // Serveur des traces et du paiement (vide = mode essai, rien n'est débité)
+  // Serveur des traces et du paiement (tant que le paiement est fermé, rien n'est débité)
   const API = "https://lookmiz-traces-82564579505.europe-west1.run.app";
 
   /* ================= sources d'images ================= */
@@ -247,12 +247,13 @@
     sunLocal: { value: new T.Vector3().copy(SUN) },
     baseMap: { value: flat("#000") },
     waterMap: { value: flat("#000") },
+    glint: { value: 0 },
   };
 
   const VERT = `varying vec2 vUv;varying vec3 vN;varying vec3 vP;varying vec3 vO;varying vec3 vE;varying vec3 vNo;
 void main(){vUv=uv;vO=position;vec3 n=normalize(position);vec3 e=cross(vec3(0.,1.,0.),n);if(length(e)<1e-4)e=vec3(1.,0.,0.);e=normalize(e);
 vN=normalize(normalMatrix*n);vE=normalMatrix*e;vNo=normalMatrix*cross(n,e);vec4 p=modelViewMatrix*vec4(position,1.);vP=p.xyz;gl_Position=projectionMatrix*p;}`;
-  const FRAG = `uniform sampler2D map,heightMap,nightMap,ringMap,baseMap,waterMap;uniform float hasHeight,hasRing,bump,gain,night,tintMid,seaFix;uniform vec4 atmo,tint,frame;uniform vec3 sunView,sunLocal;
+  const FRAG = `uniform sampler2D map,heightMap,nightMap,ringMap,baseMap,waterMap;uniform float hasHeight,hasRing,bump,gain,night,tintMid,seaFix,glint;uniform vec4 atmo,tint,frame;uniform vec3 sunView,sunLocal;
 varying vec2 vUv;varying vec3 vN;varying vec3 vP;varying vec3 vO;varying vec3 vE;varying vec3 vNo;
 void main(){
 vec3 n=normalize(vN);float facing=max(dot(n,normalize(-vP)),0.);vec3 o=normalize(vO);
@@ -270,6 +271,7 @@ relief=clamp(1.+1.8*(dot(bn,sunView)-dot(n,sunView)),.38,1.7);}
 float sun=max(dot(n,sunView),0.);
 vec3 c=col*gain*(.36+.8*sun)*(.62+.38*sqrt(facing))*relief;
 if(hasRing>.5&&abs(sunLocal.y)>.001){float t=-o.y/sunLocal.y;if(t>0.){vec3 q=o+t*sunLocal;float r=length(q.xz);if(r>1.239&&r<2.33){c*=1.-.62*texture2D(ringMap,vec2((r-1.239)/1.091,.5)).a;}}}
+if(glint>.5){float w=texture2D(waterMap,g).r;float s=max(dot(n,normalize(sunView+normalize(-vP))),0.);c+=vec3(1.,.88,.66)*(pow(s,90.)*.5+pow(s,14.)*.1)*smoothstep(.4,.85,w)*(1.-night);}
 if(night>.001){vec3 lights=texture2D(nightMap,g).rgb;vec3 dark=col*.075+pow(lights,vec3(1.2))*1.75;c=mix(c,dark,night);}
 c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a*(1.-.72*night);
 gl_FragColor=vec4(c,1.);}`;
@@ -512,17 +514,57 @@ gl_FragColor=vec4(c,1.);}`;
   const footMat = (map, opacity) => new T.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false });
   const footImage = footTexture("#fff0bd", "#d39a2f", "#5a3d05");
   const GOLD = footMat(footImage, 1);
+  const sprite = (draw) => {
+    const cv = canvas(128, 128);
+    draw(cv.getContext("2d"));
+    return new T.CanvasTexture(cv);
+  };
+  const radial = (g, stops) => {
+    const r = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+    stops.forEach(([k, c]) => r.addColorStop(k, c));
+    g.fillStyle = r;
+    g.fillRect(0, 0, 128, 128);
+  };
+  // lueur dorée autour de chaque empreinte
+  const glowMat = new T.MeshBasicMaterial({ map: sprite((g) => radial(g, [[0, "rgba(255,230,160,.9)"], [0.38, "rgba(255,196,96,.32)"], [1, "rgba(255,180,80,0)"]])), transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+  // étoile argentée des grandes figures
+  const STAR = new T.MeshBasicMaterial({
+    map: sprite((g) => {
+      radial(g, [[0, "rgba(220,232,255,.8)"], [0.45, "rgba(170,195,255,.18)"], [1, "rgba(150,180,255,0)"]]);
+      g.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 - Math.PI / 2;
+        const r = i % 2 ? 9 : i % 4 ? 38 : 52;
+        g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+      }
+      g.closePath();
+      g.fillStyle = "#fff";
+      g.shadowColor = "rgba(0,0,0,.7)";
+      g.shadowBlur = 7;
+      g.fill();
+    }),
+    transparent: true,
+    depthWrite: false,
+  });
+  const glowGeo = new T.PlaneGeometry(3.2, 4);
+  const starGeo = new T.PlaneGeometry(1.8, 1.8);
   // empreintes volontairement petites : il doit rester de la place pour beaucoup de monde
   const sizeFor = (eur) => Math.min(0.036, 0.0075 * (1 + Math.log2(Math.max(1, eur)) * 0.42));
 
   function footprint(t) {
-    const m = new T.Mesh(footGeo, GOLD);
+    const m = new T.Mesh(t.legend ? starGeo : footGeo, t.legend ? STAR : GOLD);
     const n = vec(t.lat, t.lon);
     let east = new T.Vector3(0, 1, 0).cross(n);
     if (east.lengthSq() < 1e-6) east = new T.Vector3(1, 0, 0);
     east.normalize();
     m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(east, n.clone().cross(east), n));
-    m.rotateZ(((t.lon * 7 + t.lat * 13) % 40) * D2R - 20 * D2R);
+    if (!t.legend) {
+      m.rotateZ(((t.lon * 7 + t.lat * 13) % 40) * D2R - 20 * D2R);
+      const light = new T.Mesh(glowGeo, glowMat);
+      light.position.z = -0.01;
+      light.renderOrder = 39;
+      m.add(light);
+    }
     m.renderOrder = 40;
     m.userData = { n, trace: t };
     return m;
@@ -532,7 +574,7 @@ gl_FragColor=vec4(c,1.);}`;
   // l'empreinte garde à peu près la même taille à l'écran quand on s'approche
   function fit(m) {
     const alt = camera.position.z - 1;
-    const s = sizeFor(m.userData.trace.amount) * Math.min(1, Math.pow(alt / 2.6, 0.93));
+    const s = (m.userData.trace.legend ? 0.028 : sizeFor(m.userData.trace.amount)) * Math.min(1, Math.pow(alt / 2.6, 0.93));
     m.scale.set(s, s, s);
     m.position.copy(m.userData.n).multiplyScalar(1 + Math.max(2e-5, Math.min(0.0085, alt * 0.03)));
   }
@@ -552,7 +594,7 @@ gl_FragColor=vec4(c,1.);}`;
     }
   };
   const valid = (t) => t && Number.isFinite(t.lat) && Number.isFinite(t.lon);
-  let trials = read("lookmiz_traces", []).filter(valid); // essais (paiement fermé)
+  let trials = read("lookmiz_traces", []).filter(valid); // traces non payées (tant que le paiement est fermé)
   let bought = read("lookmiz_mine", []).filter(valid); // traces payées depuis cet appareil, avec leur code de suppression
   let pending = read("lookmiz_pending", null); // paiement parti, pas encore confirmé
   if (!valid(pending) || Date.now() - pending.at > 7 * 86400000) pending = null;
@@ -561,8 +603,9 @@ gl_FragColor=vec4(c,1.);}`;
   const arriving = () => (pending && pending.back ? pending : null);
   const isMine = (t) => t === pending || trials.includes(t) || bought.some((m) => m.ref === t.ref);
   const myTraces = () => [...(arriving() ? [pending] : []), ...bought, ...(payLink ? [] : trials)];
+  const legends = window.LEGENDES || [];
   function tracesOf(id) {
-    return [arriving(), ...(payLink ? [] : trials), ...paid].filter((t) => t && t.planet === id);
+    return [arriving(), ...(payLink ? [] : trials), ...paid, ...legends].filter((t) => t && t.planet === id);
   }
 
   /* ================= état, caméra ================= */
@@ -575,6 +618,9 @@ gl_FragColor=vec4(c,1.);}`;
   let lastTouch = 0;
   let mode = "browse"; // browse | pick | sheet
   let draft = null;
+  let owned = null; // ma trace ouverte
+  let moving = null; // ma trace en train d'être déplacée
+  let intro = 0; // fin de l'arrivée en douceur
   let amount = 5;
   let width = 0;
   let height = 0;
@@ -593,7 +639,7 @@ gl_FragColor=vec4(c,1.);}`;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     const panel = $(mode === "sheet" ? "sheet" : mode === "pick" ? "pick" : "dock");
-    top = mode === "sheet" ? 52 : 96;
+    top = mode === "sheet" ? 60 : height < 700 ? 90 : 122;
     bottom = height - (panel.offsetHeight || 220);
     const tan = Math.tan((camera.fov / 2) * D2R);
     const free = Math.max(0.28, (bottom - top) / height);
@@ -602,6 +648,9 @@ gl_FragColor=vec4(c,1.);}`;
     camera.setViewOffset(width, height, 0, height / 2 - (top + bottom) / 2, width, height);
     camera.updateProjectionMatrix();
     setZoom(zoom);
+    // boutons dans les coins libres sous la planète
+    $("tools").style.top = `${bottom - 92}px`;
+    $("night").style.top = `${bottom - 40}px`;
   }
   const maxZoom = () => Math.max(1, (baseDistance - 1) / current.minAlt);
   function setZoom(z) {
@@ -675,6 +724,7 @@ gl_FragColor=vec4(c,1.);}`;
     shared.atmo.value.set(...(p.atmo || [0, 0, 0, 0]));
     shared.tint.value.set(...(p.tint || [0, 0, 0, 0]));
     shared.tintMid.value = p.tintMid || 0.5;
+    shared.glint.value = p.earth ? 1 : 0;
     surface.uniforms.map.value = cache.get(p.id) || blank;
     $("loading").hidden = cache.has(p.id);
     if (p.earth && cache.has(p.id)) shared.baseMap.value = cache.get(p.id);
@@ -701,11 +751,13 @@ gl_FragColor=vec4(c,1.);}`;
   function buildTraces() {
     traces.clear();
     for (const t of tracesOf(current.id)) traces.add(footprint(t));
+    const n = paid.filter((t) => t.planet === current.id).length;
+    $("invite").textContent = n ? `${n} trace${n > 1 ? "s" : ""} déjà posée${n > 1 ? "s" : ""} ${on(current.id)}` : `À toi la première trace ${on(current.id)}`;
   }
 
   /* ================= noms : pays, villes, lieux, traces ================= */
   let tags = [];
-  const label = (text, lat, lon, kind, rank, cls) => ({ text, v: vec(lat, lon), kind, rank, cls: cls || "", el: null, wide: text.length * (kind === "city" ? 6 : 6.6) + (kind === "trace" ? 22 : 8) });
+  const label = (text, lat, lon, kind, rank, cls) => ({ text, v: vec(lat, lon), kind, rank, cls: cls || "", el: null, wide: text.length * (kind === "city" ? 6 : kind === "legend" ? 6.9 : 6.6) + (kind === "trace" ? 24 : 8) });
   function addTags(list) {
     tags.push(...list);
   }
@@ -715,8 +767,8 @@ gl_FragColor=vec4(c,1.);}`;
     const p = current;
     addTags(
       tracesOf(p.id)
-        .sort((a, b) => isMine(b) - isMine(a) || b.amount - a.amount)
-        .map((t) => label(t === pending ? `${t.name} · en cours` : t.name, t.lat, t.lon, "trace", isMine(t) ? 999 : t.amount, "trace"))
+        .sort((a, b) => isMine(b) - isMine(a) || (b.amount || 0) - (a.amount || 0))
+        .map((t) => (t.legend ? label(t.name, t.lat, t.lon, "legend", 998, "legend") : label(t === pending ? `${t.name} · en cours` : t.name, t.lat, t.lon, "trace", isMine(t) ? 999 : t.amount, "trace")))
     );
     addTags((p.places || []).map(([n, lat, lon]) => label(n, lat, lon, "place", 1, "")));
     if (p.earth) {
@@ -747,7 +799,7 @@ gl_FragColor=vec4(c,1.);}`;
   };
   const local = new T.Vector3();
   const point = new T.Vector3();
-  const order = { trace: 0, country: 1, place: 2, city: 3 };
+  const order = { trace: 0, legend: 1, country: 2, place: 3, city: 4 };
   function placeLabels() {
     const alt = camera.position.z - 1;
     const maxCountry = steps(alt, [[3, 2], [1.6, 3], [0.8, 4], [0.3, 5], [0.04, 12]], -1);
@@ -760,7 +812,7 @@ gl_FragColor=vec4(c,1.);}`;
     const taken = [];
     let shown = 0;
     const draw = (t) => {
-      let ok = mode !== "sheet" && shown < 60;
+      let ok = mode !== "sheet" && shown < 70;
       if (ok) ok = t.kind === "trace" ? t.rank >= minAmount : t.kind === "country" ? t.rank <= maxCountry : t.kind === "city" ? t.rank <= maxCity : alt > 0.0001;
       if (ok) ok = t.v.dot(local) > limit;
       let x = 0;
@@ -768,7 +820,7 @@ gl_FragColor=vec4(c,1.);}`;
       if (ok) {
         point.copy(t.v).applyMatrix4(globe.matrixWorld).project(camera);
         x = ((point.x + 1) / 2) * width + (t.kind === "city" ? t.wide / 2 - 6 : 0); // le point de la ville est à sa place exacte
-        y = ((1 - point.y) / 2) * height - (t.kind === "trace" ? 17 : 0);
+        y = ((1 - point.y) / 2) * height - (t.kind === "trace" ? 19 : t.kind === "legend" ? 14 : 0);
         ok = x - t.wide / 2 > -6 && x + t.wide / 2 < width + 6 && y > top - 20 && y < bottom - 6 && !taken.some((r) => Math.abs(r.y - y) < 15 && Math.abs(r.x - x) < (r.w + t.wide) / 2);
       }
       if (ok) {
@@ -856,15 +908,14 @@ gl_FragColor=vec4(c,1.);}`;
     ray.setFromCamera(new T.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
     const spot = pickSphere(x, y);
     if (mode === "browse") {
-      const foot = ray.intersectObjects(traces.children)[0];
-      if (foot && spot) {
-        const t = foot.object.userData.trace;
-        return isMine(t) ? openMine() : toast(`${t.name} a laissé une trace de ${money(t.amount)}`, 2600);
-      }
+      const t = spot && touched(x, y);
+      if (t) return t.legend ? openStory(t) : isMine(t) ? openOwn(t) : toast(`${t.name} a laissé une trace de ${money(t.amount)}`, 2600);
+      closePanels();
       if (spot && current.earth) toast(countryAt(spot.lat, spot.lon) || "L'océan", 1600);
       return;
     }
     if (!spot) return;
+    if (moving) return moveTo(spot);
     if (draft) traces.remove(draft.mesh);
     draft = { ...spot, mesh: footprint({ ...spot, amount }) };
     traces.add(draft.mesh);
@@ -880,22 +931,52 @@ gl_FragColor=vec4(c,1.);}`;
   }
 
   /* ================= panneaux et paiement ================= */
+  function closePanels() {
+    for (const id of ["own", "story", "mine"]) $(id).hidden = true;
+  }
   function setMode(m) {
     mode = m;
+    closePanels();
     $("dock").hidden = m !== "browse";
     $("pick").hidden = m !== "pick";
     $("sheet").hidden = m !== "sheet";
     $("tip").classList.toggle("off", m !== "browse");
     $("tip").hidden = m === "sheet";
     $("tools").hidden = m === "sheet";
+    $("night").hidden = m === "sheet" || !current.earth;
+    $("pick-text").textContent = moving ? "Touche le nouvel endroit de ta trace." : "Touche la planète à l'endroit où tu veux ta trace.";
     resize();
   }
   function cancel() {
     if (draft) traces.remove(draft.mesh);
     draft = null;
     glide = null;
+    moving = null;
     setMode("browse");
   }
+  // empreinte ou étoile sous le doigt (avec une marge, car elles sont petites)
+  function touched(x, y) {
+    let best = null;
+    let reach = 24;
+    const here = new T.Vector3();
+    const side = camera.position.clone();
+    globe.worldToLocal(side).normalize();
+    for (const m of traces.children) {
+      if (!m.userData.trace || m.userData.n.dot(side) < 0.25) continue;
+      m.getWorldPosition(here).project(camera);
+      const d = Math.hypot(((here.x + 1) / 2) * width - x, ((1 - here.y) / 2) * height - y);
+      const near = Math.min(d, Math.hypot(((here.x + 1) / 2) * width - x, ((1 - here.y) / 2) * height - 17 - y)); // ou sur son nom
+      if (near < reach) [reach, best] = [near - (isMine(m.userData.trace) ? 6 : 0), m.userData.trace];
+    }
+    return best;
+  }
+  function openStory(t) {
+    closePanels();
+    $("story-name").textContent = t.name;
+    $("story-text").textContent = t.story;
+    $("story").hidden = false;
+  }
+  $("story-close").addEventListener("click", closePanels);
   let timer = 0;
   function toast(text, ms) {
     $("toast").textContent = text;
@@ -904,7 +985,7 @@ gl_FragColor=vec4(c,1.);}`;
     timer = setTimeout(() => ($("toast").hidden = true), ms || 5000);
   }
   function sendText() {
-    $("send").textContent = payLink ? `Payer ${money(amount)} et laisser ma trace` : "Essayer (paiement pas encore ouvert)";
+    $("send").textContent = payLink ? `Payer ${money(amount)}` : `Laisser ma trace · ${money(amount)}`;
     $("pay-note").hidden = !!payLink;
     $("terms").hidden = !payLink;
   }
@@ -916,16 +997,20 @@ gl_FragColor=vec4(c,1.);}`;
   $("leave").addEventListener("click", () => setMode("pick"));
   $("pick-cancel").addEventListener("click", cancel);
   $("close").addEventListener("click", cancel);
+  const choice = (b) => {
+    for (const x of $("amounts").children) x.classList.toggle("on", x === b);
+    $("other").classList.toggle("on", !b);
+  };
   $("amounts").addEventListener("click", (e) => {
     const b = e.target.closest("[data-eur]");
     if (!b) return;
-    for (const x of $("amounts").children) x.classList.toggle("on", x === b);
+    choice(b);
     $("other").value = "";
     setAmount(Number(b.dataset.eur));
   });
   $("other").addEventListener("input", (e) => {
     if (!e.target.value) return;
-    for (const x of $("amounts").children) x.classList.toggle("on", x === e.target);
+    choice(null);
     setAmount(Number(e.target.value));
   });
   const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -953,7 +1038,8 @@ gl_FragColor=vec4(c,1.);}`;
     buildTraces();
     buildLabels();
     updateMine();
-    openCard(trace);
+    celebrate(trace);
+    setTimeout(() => openCard(trace), 1900);
   });
   // retour arrière depuis la page de paiement
   window.addEventListener("pageshow", (e) => {
@@ -991,49 +1077,86 @@ gl_FragColor=vec4(c,1.);}`;
 
   function updateMine() {
     $("mine-open").hidden = !myTraces().length;
+    resize(); // le menu change de hauteur
+  }
+  const stateOf = (t) => (t === pending ? " · en cours" : trials.includes(t) ? " · non payée" : "");
+  function describe(t, element, keep) {
+    const planet = planetOf(t.planet).name;
+    element.textContent = planet + stateOf(t);
+    placeName(t).then((where) => (!keep || keep()) && (element.textContent = (where === planet ? planet : `${planet} · ${where}`) + stateOf(t)));
   }
   function openMine() {
+    closePanels();
     const list = $("mine-list");
     list.textContent = "";
     for (const t of myTraces().slice().reverse()) {
-      const state = trials.includes(t) ? " · essai" : t === pending ? " · en cours" : "";
       const li = document.createElement("li");
       const title = document.createElement("b");
-      title.textContent = `${t.name} · ${money(t.amount)}${state}`;
+      title.textContent = `${t.name} · ${money(t.amount)}`;
       const sub = document.createElement("span");
-      sub.textContent = planetOf(t.planet).name;
-      placeName(t).then((where) => (sub.textContent = where === planetOf(t.planet).name ? where : `${planetOf(t.planet).name} · ${where}`));
-      const actions = document.createElement("p");
-      const button = (text, go, cls) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.textContent = text;
-        if (cls) b.className = cls;
-        b.addEventListener("click", () => go(b));
-        actions.appendChild(b);
-      };
-      button("Voir", () => {
-        $("mine").hidden = true;
+      describe(t, sub);
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "ghost line";
+      open.textContent = "Ouvrir";
+      open.addEventListener("click", () => {
         visit(t);
+        openOwn(t);
       });
-      button("Ma carte", () => openCard(t), "line");
-      if (t !== pending)
-        button("Supprimer", (b) => {
-          if (b.dataset.sure) return removeTrace(t);
-          b.dataset.sure = "1";
-          b.textContent = "Confirmer ?";
-          b.className = "danger";
-        });
-      li.append(title, sub, actions);
+      li.append(title, sub, open);
       list.appendChild(li);
     }
-    $("mine-note").textContent = bought.length ? "Supprimer une trace payée est définitif, sans remboursement." : "";
     $("mine").hidden = false;
   }
   function visit(t) {
     if (current.id !== t.planet) choose(planetOf(t.planet));
     flyTo(t.lat, t.lon);
-    setZoom((baseDistance - 1) / (planetOf(t.planet).earth ? 0.25 : 0.7));
+    setZoom((baseDistance - 1) / (planetOf(t.planet).earth ? 0.45 : 0.8));
+  }
+
+  /* ma trace : la modifier, la déplacer, la partager, la supprimer */
+  function openOwn(trace) {
+    const t = bought.find((m) => m.ref && m.ref === trace.ref) || trace;
+    closePanels();
+    owned = t;
+    $("own-name").textContent = `${t.name} · ${money(t.amount)}`;
+    describe(t, $("own-where"), () => owned === t);
+    $("own-form").hidden = true;
+    $("own-actions").hidden = false;
+    for (const id of ["own-edit", "own-move", "own-delete"]) $(id).hidden = t === pending;
+    const del = $("own-delete");
+    del.textContent = "Supprimer";
+    del.className = "ghost";
+    delete del.dataset.sure;
+    $("own").hidden = false;
+  }
+  async function editTrace(t, changes) {
+    if (trials.includes(t)) {
+      Object.assign(t, changes);
+      write("lookmiz_traces", trials);
+    } else {
+      try {
+        const answer = await fetch(`${API}/api/update`, { method: "POST", body: new URLSearchParams({ token: t.token || "", ...changes }) }).then((r) => r.json());
+        if (!answer.done) throw new Error("refus");
+        Object.assign(t, answer.trace);
+        write("lookmiz_mine", bought);
+        for (const p of paid) if (p.ref === t.ref) Object.assign(p, answer.trace);
+      } catch (e) {
+        toast("La modification n'a pas marché. Réessaie dans un instant.", 5000);
+        return false;
+      }
+    }
+    buildTraces();
+    buildLabels();
+    return true;
+  }
+  async function moveTo(spot) {
+    const t = moving;
+    moving = null;
+    setMode("browse");
+    if (!(await editTrace(t, { lat: +spot.lat.toFixed(3), lon: +spot.lon.toFixed(3) }))) return;
+    celebrate(t);
+    openOwn(t);
   }
   async function removeTrace(t) {
     if (trials.includes(t)) {
@@ -1042,7 +1165,7 @@ gl_FragColor=vec4(c,1.);}`;
     } else {
       try {
         const answer = await fetch(`${API}/api/remove`, { method: "POST", body: new URLSearchParams({ token: t.token || "" }) }).then((r) => r.json());
-        if (!answer.removed) throw new Error("refus");
+        if (!answer.done) throw new Error("refus");
       } catch (e) {
         return toast("La suppression n'a pas marché. Réessaie dans un instant.", 5000);
       }
@@ -1050,15 +1173,127 @@ gl_FragColor=vec4(c,1.);}`;
       write("lookmiz_mine", bought);
       paid = paid.filter((x) => x.ref !== t.ref);
     }
+    closePanels();
     buildTraces();
     buildLabels();
     updateMine();
-    if (myTraces().length) openMine();
-    else $("mine").hidden = true;
     toast("Ta trace est supprimée.", 3500);
   }
   $("mine-open").addEventListener("click", openMine);
-  $("mine-close").addEventListener("click", () => ($("mine").hidden = true));
+  $("mine-close").addEventListener("click", closePanels);
+  $("own-close").addEventListener("click", closePanels);
+  $("own-card").addEventListener("click", () => openCard(owned));
+  $("own-edit").addEventListener("click", () => {
+    $("own-actions").hidden = true;
+    $("own-form").hidden = false;
+    $("own-input").value = owned.name;
+    $("own-input").focus();
+  });
+  $("own-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("own-input").value.trim().slice(0, 24);
+    if (!name) return;
+    $("own-input").blur();
+    const t = owned;
+    if (await editTrace(t, { name })) {
+      openOwn(t);
+      toast("Ton nom est modifié.", 3000);
+    }
+  });
+  $("own-move").addEventListener("click", () => {
+    const t = owned;
+    if (current.id !== t.planet) choose(planetOf(t.planet));
+    moving = t;
+    setMode("pick");
+  });
+  $("own-delete").addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    if (b.dataset.sure) return removeTrace(owned);
+    b.dataset.sure = "1";
+    b.textContent = bought.includes(owned) ? "Confirmer, sans remboursement" : "Confirmer ?";
+    b.className = "ghost danger";
+  });
+
+  /* ================= effets : étoiles filantes, éclats dorés, ondes ================= */
+  const fx = $("fx");
+  const fg = fx.getContext("2d");
+  const flying = [];
+  const waves = [];
+  let nextStar = performance.now() + 3500;
+  function sparks(x, y) {
+    for (let i = 0; i < 90; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = 40 + Math.random() * 210;
+      flying.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 70, life: 0, span: 0.8 + Math.random(), r: 1 + Math.random() * 2.4 });
+    }
+  }
+  function celebrate(t) {
+    flyTo(t.lat, t.lon);
+    const n = vec(t.lat, t.lon);
+    for (let i = 0; i < 3; i++) {
+      const wave = new T.Mesh(new T.RingGeometry(0.86, 1, 64), new T.MeshBasicMaterial({ color: 0xffdc8a, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+      wave.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), n);
+      wave.position.copy(n).multiplyScalar(1.012);
+      globe.add(wave);
+      waves.push({ wave, start: performance.now() + 500 + i * 330 });
+    }
+    setTimeout(() => sparks(width / 2, (top + bottom) / 2), 550);
+  }
+  function effects(now, dt) {
+    if (fx.width !== width || fx.height !== height) [fx.width, fx.height] = [width, height];
+    fg.clearRect(0, 0, width, height);
+    if (now > nextStar) {
+      nextStar = now + 3500 + Math.random() * 5000;
+      if (mode === "browse" && zoom < 1.5) flying.push({ x: Math.random() * width * 0.8, y: 30 + Math.random() * height * 0.28, vx: 270 + Math.random() * 230, vy: 110 + Math.random() * 100, life: 0, span: 0.85, shooting: true });
+    }
+    for (let i = flying.length - 1; i >= 0; i--) {
+      const p = flying[i];
+      p.life += dt;
+      if (p.life > p.span) {
+        flying.splice(i, 1);
+        continue;
+      }
+      const k = 1 - p.life / p.span;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.shooting) {
+        const speed = Math.hypot(p.vx, p.vy);
+        const tx = p.x - (p.vx / speed) * 100;
+        const ty = p.y - (p.vy / speed) * 100;
+        const tail = fg.createLinearGradient(p.x, p.y, tx, ty);
+        tail.addColorStop(0, `rgba(255,246,220,${0.9 * Math.sin(k * Math.PI)})`);
+        tail.addColorStop(1, "rgba(255,246,220,0)");
+        fg.strokeStyle = tail;
+        fg.lineWidth = 1.7;
+        fg.beginPath();
+        fg.moveTo(p.x, p.y);
+        fg.lineTo(tx, ty);
+        fg.stroke();
+      } else {
+        p.vy += 130 * dt;
+        p.vx *= 0.98;
+        fg.fillStyle = `rgba(255,${205 + Math.round(Math.random() * 45)},130,${k})`;
+        fg.beginPath();
+        fg.arc(p.x, p.y, p.r * k + 0.4, 0, 7);
+        fg.fill();
+      }
+    }
+    const alt = camera.position.z - 1;
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const { wave, start } = waves[i];
+      const k = (now - start) / 1200;
+      if (k > 1) {
+        globe.remove(wave);
+        wave.geometry.dispose();
+        wave.material.dispose();
+        waves.splice(i, 1);
+      } else if (k >= 0) {
+        wave.scale.setScalar((0.015 + 0.16 * k) * Math.min(1, alt / 2.6));
+        wave.material.opacity = (1 - k) * 0.95;
+      }
+    }
+    glowMat.opacity = 0.72 + 0.28 * Math.sin(now / 430);
+  }
 
   /* ================= carte souvenir ================= */
   // photo de la planète entière, tournée vers l'endroit de la trace
@@ -1314,8 +1549,8 @@ gl_FragColor=vec4(c,1.);}`;
     nightWanted = nightWanted ? 0 : 1;
     $("night").textContent = nightWanted ? "Voir le jour" : "Voir la nuit";
   });
-  $("about").addEventListener("click", () => ($("credits").hidden = false));
-  $("credits-close").addEventListener("click", () => ($("credits").hidden = true));
+  for (const id of ["about", "terms-link"]) $(id).addEventListener("click", () => ($("info").hidden = false));
+  $("info-close").addEventListener("click", () => ($("info").hidden = true));
 
   async function refreshServer() {
     if (!API) return false;
@@ -1353,11 +1588,92 @@ gl_FragColor=vec4(c,1.);}`;
     b.type = "button";
     b.role = "tab";
     b.dataset.id = p.id;
-    if (p.ring) b.className = "ringed";
     b.innerHTML = `<i style="--a:${p.dot[0]};--b:${p.dot[1]}"></i>${p.short}`;
     b.addEventListener("click", () => choose(p));
     $("planets").appendChild(b);
   }
+  // petites planètes du menu, dessinées à partir de leurs vraies images
+  const WIKI_SMALL = (file) => {
+    const name = file.split("/").pop();
+    return `${WIKI}/thumb/${file}/330px-${name}`;
+  };
+  const SMALL = {
+    terre: () => loadImage(`${EARTH}&WIDTH=256&HEIGHT=128`),
+    lune: () => mosaic("Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02", 0),
+    mars: () => mosaic("Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m", 0),
+    mercure: () => mosaic("Mercury/EQ/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m", 0),
+    venus: () => loadImage(WIKI_SMALL("6/63/Solarsystemscope_texture_2k_venus_atmosphere.jpg")),
+    jupiter: () => loadImage(WIKI_SMALL("b/be/Solarsystemscope_texture_2k_jupiter.jpg")),
+    saturne: () => loadImage(WIKI_SMALL("e/ea/Solarsystemscope_texture_2k_saturn.jpg")),
+    uranus: () => loadImage(WIKI_SMALL("9/95/Solarsystemscope_texture_2k_uranus.jpg")),
+    neptune: () => loadImage(WIKI_SMALL("1/1e/Solarsystemscope_texture_2k_neptune.jpg")),
+  };
+  function miniature(p, source) {
+    const flatMap = canvas(256, 128);
+    const f = flatMap.getContext("2d");
+    f.drawImage(source, 0, 0, 256, 128);
+    const data = f.getImageData(0, 0, 256, 128).data;
+    const S = 92;
+    const R = p.ring ? 26 : 40;
+    const ball = canvas(S, S);
+    const out = ball.getContext("2d").createImageData(S, S);
+    const tilt = Math.max(-0.5, Math.min(0.5, p.view[0] * D2R * 0.7));
+    for (let j = 0; j < S; j++)
+      for (let i = 0; i < S; i++) {
+        const x = (i + 0.5 - S / 2) / R;
+        const y = -(j + 0.5 - S / 2) / R;
+        const r = Math.hypot(x, y);
+        if (r > 1.03) continue;
+        const z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
+        const lat = Math.asin(Math.max(-1, Math.min(1, y * Math.cos(tilt) + z * Math.sin(tilt))));
+        const lon = Math.atan2(x, z * Math.cos(tilt) - y * Math.sin(tilt)) / D2R + p.view[1];
+        const u = Math.floor(((((lon + 180) / 360) % 1) + 1) % 1 * 255);
+        const v = Math.max(0, Math.min(127, Math.floor((0.5 - lat / Math.PI) * 128)));
+        const at = (v * 256 + u) * 4;
+        let c = [data[at], data[at + 1], data[at + 2]];
+        if (p.tint) {
+          const lum = (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255;
+          c = c.map((k, n) => k * (1 - p.tint[3]) + p.tint[n] * 255 * (1 + (lum - p.tintMid) * 0.75) * p.tint[3]);
+        }
+        const light = (0.3 + 0.92 * Math.max(0, -0.52 * x + 0.4 * y + 0.75 * z)) * (p.gain || 1);
+        const o = (j * S + i) * 4;
+        out.data.set([c[0] * light, c[1] * light, c[2] * light, Math.max(0, Math.min(1, (1.0 - r) * R + 0.5)) * 255], o);
+      }
+    ball.getContext("2d").putImageData(out, 0, 0);
+    if (!p.ring) return ball;
+    const cv = canvas(S, S);
+    const g = cv.getContext("2d");
+    const rings = (from, to) => {
+      for (const [rx, wide, color] of [[43, 5, "rgba(214,194,150,.9)"], [36, 5, "rgba(240,224,186,.95)"], [30, 2, "rgba(150,132,108,.7)"]]) {
+        g.strokeStyle = color;
+        g.lineWidth = wide;
+        g.beginPath();
+        g.ellipse(S / 2, S / 2, rx, rx * 0.32, -0.28, from, to);
+        g.stroke();
+      }
+    };
+    rings(Math.PI, Math.PI * 2);
+    g.drawImage(ball, 0, 0);
+    rings(0, Math.PI);
+    return cv;
+  }
+  async function miniatures() {
+    for (const p of PLANETS) {
+      const source = await SMALL[p.id]();
+      if (!source) continue;
+      try {
+        const holder = [...$("planets").children].find((b) => b.dataset.id === p.id).firstElementChild;
+        holder.appendChild(miniature(p, source));
+        holder.classList.add("ready");
+      } catch (e) {
+        /* image illisible : la pastille de couleur reste */
+      }
+    }
+  }
+  view.addEventListener("pointerdown", () => {
+    intro = 0;
+    $("intro").hidden = true;
+  });
 
   /* ================= boucle d'affichage ================= */
   let before = performance.now();
@@ -1367,9 +1683,10 @@ gl_FragColor=vec4(c,1.);}`;
     const dt = Math.min(0.05, (now - before) / 1000);
     before = now;
     const alt = camera.position.z - 1;
+    const arrival = now < intro; // au premier instant, on arrive de loin en douceur
     if (!pointers.size) {
       if (glide) {
-        const k = 1 - Math.pow(0.002, dt);
+        const k = 1 - Math.pow(arrival ? 0.24 : 0.002, dt);
         yaw += (glide.yaw - yaw) * k;
         pitch += (glide.pitch - pitch) * k;
         if (Math.abs(glide.yaw - yaw) + Math.abs(glide.pitch - pitch) < 0.0005 * Math.min(1, alt)) glide = null;
@@ -1387,7 +1704,7 @@ gl_FragColor=vec4(c,1.);}`;
     globe.rotation.set(pitch, yaw, 0);
     // approche en douceur, de loin jusqu'au ras du sol
     const wanted = (baseDistance - 1) / zoom;
-    const next = alt * Math.pow(Math.max(current.minAlt, wanted) / Math.max(alt, 1e-6), 1 - Math.pow(0.0005, dt));
+    const next = alt * Math.pow(Math.max(current.minAlt, wanted) / Math.max(alt, 1e-6), 1 - Math.pow(arrival ? 0.2 : 0.0005, dt));
     camera.position.z = 1 + next;
     camera.near = Math.max(0.0003, Math.min(0.1, next * 0.25));
     camera.updateProjectionMatrix();
@@ -1409,11 +1726,13 @@ gl_FragColor=vec4(c,1.);}`;
       moreCities(next);
     }
     renderer.render(scene, camera);
+    effects(now, dt);
     placeLabels();
     requestAnimationFrame(frame);
   }
 
   window.addEventListener("resize", resize);
+  if (document.fonts) document.fonts.ready.then(resize);
   // retour de paiement (?merci) ou lien reçu en cadeau (?voir)
   const params = new URLSearchParams(location.search);
   const back = params.has("merci") && !!pending;
@@ -1425,7 +1744,18 @@ gl_FragColor=vec4(c,1.);}`;
   if (params.has("merci") || params.has("voir")) history.replaceState(null, "", location.pathname);
   const target = back ? pending : seen && planetOf(seen[1]) ? { planet: seen[1], lat: Number(seen[2]) / 1000, lon: Number(seen[3]) / 1000 } : null;
   choose((target && planetOf(target.planet)) || PLANETS[0]);
-  if (target) visit(target);
+  if (target) {
+    $("intro").hidden = true;
+    visit(target);
+  } else {
+    // arrivée : la Terre approche depuis le fond de l'espace
+    intro = performance.now() + 3000;
+    glide = { pitch, yaw };
+    yaw -= 2.4;
+    camera.position.z = 1 + (baseDistance - 1) * 3.4;
+    setTimeout(() => ($("intro").hidden = true), 3300);
+  }
+  setTimeout(miniatures, 900);
   if (back) {
     const bought0 = pending;
     toast("Merci ! Ta trace apparaît dans quelques instants.", 7000);
