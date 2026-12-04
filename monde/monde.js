@@ -112,7 +112,7 @@
       places: [["Olympus Mons", 18.7, -133.8], ["Valles Marineris", -13.9, -59.2], ["Robot Curiosity", -5.4, 137.4], ["Robot Perseverance", 18.4, 77.5], ["Bassin Hellas", -42.4, 70.5], ["Tharsis", 1, -112], ["Syrtis Major", 8.4, 69.5], ["Pôle Nord", 87, 0], ["Elysium Mons", 25, 147.2]],
     },
     {
-      id: "mercure", name: "Mercure", short: "Mercure", dot: ["#e6ded4", "#77706a"], view: [10, 30], minAlt: 0.06, gain: 1.18, fallback: ["#aaa", "#777"],
+      id: "mercure", name: "Mercure", short: "Mercure", dot: ["#e6ded4", "#77706a"], view: [5, -60], minAlt: 0.06, gain: 1.18, fallback: ["#aaa", "#777"],
       ...rocky("Mercury/EQ/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m", 7, "Mercury/EQ/Mercury_Messenger_USGS_DEM_Global_665m_v2", 0.03),
       places: [["Bassin Caloris", 31.5, 162.7], ["Kuiper", -11.3, -31.2], ["Hokusai", 57.8, 16.8], ["Rachmaninoff", 27.6, 57.6], ["Beethoven", -20.8, -123.6]],
     },
@@ -776,7 +776,7 @@ gl_FragColor=vec4(c,1.);}`;
 
   /* ================= noms : pays, villes, lieux, traces ================= */
   let tags = [];
-  const label = (text, lat, lon, kind, rank, cls) => ({ text, v: vec(lat, lon), kind, rank, cls: cls || "", el: null, wide: text.length * (kind === "city" ? 6 : kind === "legend" ? 6.9 : 6.6) + (kind === "trace" ? 24 : 8) });
+  const label = (text, lat, lon, kind, rank, cls) => ({ text, v: vec(lat, lon), kind, rank, cls: cls || "", el: null, wide: text.length * (kind === "city" ? 6 : kind === "legend" ? 6.1 : 6.6) + (kind === "trace" ? 24 : 6) });
   function addTags(list) {
     tags.push(...list);
   }
@@ -787,7 +787,7 @@ gl_FragColor=vec4(c,1.);}`;
     addTags(
       tracesOf(p.id)
         .sort((a, b) => isMine(b) - isMine(a) || (b.amount || 0) - (a.amount || 0))
-        .map((t) => (t.legend ? label(t.name, t.lat, t.lon, "legend", 998, "legend") : label(t === pending ? `${t.name} · en cours` : t.name, t.lat, t.lon, "trace", isMine(t) ? 999 : t.amount, "trace")))
+        .map((t) => ({ ...(t.legend ? label(t.name, t.lat, t.lon, "legend", 998, "legend") : label(t === pending ? `${t.name} · en cours` : t.name, t.lat, t.lon, "trace", isMine(t) ? 999 : t.amount, "trace")), trace: t }))
     );
     addTags((p.places || []).map(([n, lat, lon]) => label(n, lat, lon, "place", 1, "")));
     if (p.earth) {
@@ -819,30 +819,64 @@ gl_FragColor=vec4(c,1.);}`;
   const local = new T.Vector3();
   const point = new T.Vector3();
   const order = { trace: 0, legend: 1, country: 2, place: 3, city: 4 };
+  // places possibles d'un nom autour de son empreinte ou de son étoile : [côté, nombre de lignes au-dessus ou au-dessous]
+  const SPOTS = [[0, -1], [0, 1], [1, 0], [-1, 0], [0, -2], [0, 2], [1, -1], [-1, -1], [1, 1], [-1, 1], [0, -3], [0, 3], [1, -2], [-1, -2], [1, 2], [-1, 2], [0, -4], [0, 4], [1, -3], [-1, -3], [1, 3], [-1, 3]];
   function placeLabels() {
     const alt = camera.position.z - 1;
     const maxCountry = steps(alt, [[3, 2], [1.6, 3], [0.8, 4], [0.3, 5], [0.04, 12]], -1);
     const maxCity = steps(alt, [[1.2, -1], [0.7, 1], [0.35, 2], [0.18, 4], [0.09, 5], [0.04, 7], [0.015, 8]], 20);
-    const minAmount = steps(alt, [[3, 20], [1.6, 5]], 0);
     local.copy(camera.position);
     globe.worldToLocal(local).normalize();
     const horizon = Math.acos(1 / (1 + alt));
     const limit = Math.cos(Math.min(horizon * 0.94, alt * 0.85 + 0.002));
+    // cases déjà prises ; on n'écrit pas sous les boutons ronds ni sous « Voir la nuit »
     const taken = [];
+    if (!$("tools").hidden) taken.push({ x: width - 33, y: bottom - 46, w: 46, h: 94 });
+    if (!$("night").hidden) taken.push({ x: 64, y: bottom - 23, w: 106, h: 34 });
+    const free = (x, y, w) => x - w / 2 > -4 && x + w / 2 < width + 4 && y > top - 20 && y < bottom - 6 && !taken.some((r) => Math.abs(r.y - y) < ((r.h || 15) + 15) / 2 && Math.abs(r.x - x) < (r.w + w) / 2);
     let shown = 0;
     const draw = (t) => {
       let ok = mode !== "sheet" && shown < 70;
-      if (ok) ok = t.kind === "trace" ? t.rank >= minAmount : t.kind === "country" ? t.rank <= maxCountry : t.kind === "city" ? t.rank <= maxCity : alt > 0.0001;
+      if (ok) ok = t.kind === "country" ? t.rank <= maxCountry : t.kind === "city" ? t.rank <= maxCity : alt > 0.0001;
       if (ok) ok = t.v.dot(local) > limit;
       let x = 0;
       let y = 0;
+      let sx = 0;
+      let sy = 0;
+      const named = t.kind === "trace" || t.kind === "legend";
       if (ok) {
         point.copy(t.v).applyMatrix4(globe.matrixWorld).project(camera);
-        x = ((point.x + 1) / 2) * width + (t.kind === "city" ? t.wide / 2 - 6 : 0); // le point de la ville est à sa place exacte
-        y = ((1 - point.y) / 2) * height - (t.kind === "trace" ? 19 : t.kind === "legend" ? 14 : 0);
-        ok = x - t.wide / 2 > -6 && x + t.wide / 2 < width + 6 && y > top - 20 && y < bottom - 6 && !taken.some((r) => Math.abs(r.y - y) < 15 && Math.abs(r.x - x) < (r.w + t.wide) / 2);
+        sx = ((point.x + 1) / 2) * width;
+        sy = ((1 - point.y) / 2) * height;
+        if (named) {
+          ok = false;
+          if (sx > 0 && sx < width && sy > top - 20 && sy < bottom)
+            // la place de l'image précédente d'abord, pour que les noms ne sautillent pas
+            for (let k = -1; k < SPOTS.length && !ok; k++) {
+              const i = k < 0 ? t.spot || 0 : k;
+              const [side, line] = SPOTS[i];
+              x = sx + side * (t.wide / 2 + 8);
+              y = sy + line * 15 + (line < 0 && t.kind === "trace" ? -4 : line < 0 ? 1 : 0);
+              ok = free(x, y, t.wide);
+              if (ok) t.spot = i;
+            }
+        } else {
+          x = sx + (t.kind === "city" ? t.wide / 2 - 6 : 0); // le point de la ville est à sa place exacte
+          y = sy;
+          ok = free(x, y, t.wide);
+        }
       }
+      t.box = ok && named ? { x, y, w: t.wide } : null;
       if (ok) {
+        if (named && Math.hypot(x - sx, y - sy) > 24) {
+          // un fil discret relie un nom éloigné à son étoile
+          fg.strokeStyle = "rgba(255,236,196,.42)";
+          fg.lineWidth = 1;
+          fg.beginPath();
+          fg.moveTo(sx, sy);
+          fg.lineTo(Math.max(x - t.wide / 2 + 4, Math.min(x + t.wide / 2 - 4, sx)), y + (y < sy ? 7 : -7));
+          fg.stroke();
+        }
         shown++;
         taken.push({ x, y, w: t.wide });
         if (!t.el) {
@@ -927,7 +961,9 @@ gl_FragColor=vec4(c,1.);}`;
     ray.setFromCamera(new T.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
     const spot = pickSphere(x, y);
     if (mode === "browse") {
-      const t = spot && touched(x, y);
+      // sur un nom écrit (même à côté de la planète) ou sur l'empreinte elle-même
+      const named = tags.find((g) => g.box && g.trace && Math.abs(x - g.box.x) <= g.box.w / 2 && Math.abs(y - g.box.y) <= 9);
+      const t = named ? named.trace : spot && touched(x, y);
       if (t) return t.legend ? openStory(t) : isMine(t) ? openOwn(t) : toast(`${t.name} a laissé une trace de ${money(t.amount)}`, 2600);
       closePanels();
       if (spot && current.earth) toast(countryAt(spot.lat, spot.lon) || "L'océan", 1600);
@@ -1005,13 +1041,16 @@ gl_FragColor=vec4(c,1.);}`;
     clearTimeout(timer);
     timer = setTimeout(() => ($("toast").hidden = true), ms || 5000);
   }
+  const MINIMUM = 3; // euros
+  // téléphone du propriétaire : gratuit après avoir ouvert lookmiz.com/?moi (autorisé côté serveur)
+  let freeKey = read("lookmiz_libre", "");
   function sendText() {
-    $("send").textContent = payLink ? `Payer ${money(amount)}` : `Laisser ma trace · ${money(amount)}`;
-    $("pay-note").hidden = !!payLink;
-    $("terms").hidden = !payLink;
+    $("send").textContent = freeKey ? `Gratuit pour toi · trace à ${money(amount)}` : payLink ? `Payer ${money(amount)}` : `Laisser ma trace · ${money(amount)}`;
+    $("pay-note").hidden = !!(payLink || freeKey);
+    $("terms").hidden = !payLink || !!freeKey;
   }
   function setAmount(eur) {
-    amount = Math.max(1, Math.min(999, Math.round(eur) || 1));
+    amount = Math.max(MINIMUM, Math.min(999, Math.round(eur) || MINIMUM));
     sendText();
     if (draft) draft.mesh.userData.trace.amount = amount;
   }
@@ -1048,17 +1087,54 @@ gl_FragColor=vec4(c,1.);}`;
     choice(null);
     setAmount(Number(e.target.value));
   });
+  $("other").addEventListener("change", (e) => e.target.value && (e.target.value = amount)); // jamais sous le minimum
   const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-  // départ vers la page de paiement Stripe
-  async function pay(trace) {
-    // code secret gardé sur cet appareil : lui seul permettra de modifier ou supprimer la trace
+  // code secret gardé sur cet appareil : lui seul permettra de modifier ou supprimer la trace
+  async function secretCode() {
     const token = hex(crypto.getRandomValues(new Uint8Array(24)));
     const proof = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)))).slice(0, 16);
+    return { token, proof };
+  }
+  // départ vers la page de paiement Stripe
+  async function pay(trace) {
+    const { token, proof } = await secretCode();
+    const eur = Math.max(MINIMUM, trace.amount);
     const ref = `t2_${trace.planet}_${Math.round(trace.lat * 1000)}_${Math.round(trace.lon * 1000)}_${proof}_${encode(trace.name)}`;
-    write("lookmiz_pending", { ...trace, at: Date.now(), ref, token });
+    write("lookmiz_pending", { ...trace, amount: eur, at: Date.now(), ref, token });
     pending = null;
-    window.location.href = `${payLink.url}?client_reference_id=${ref}&__prefilled_amount=${trace.amount * 100}`;
+    window.location.href = `${payLink.url}?client_reference_id=${ref}&__prefilled_amount=${eur * 100}`;
+  }
+  // téléphone gratuit : la trace est publiée tout de suite, sans passer par Stripe
+  async function offer(trace) {
+    try {
+      const { token, proof } = await secretCode();
+      const body = new URLSearchParams({ key: freeKey, proof, planet: trace.planet, lat: trace.lat, lon: trace.lon, name: trace.name, amount: trace.amount });
+      const answer = await fetch(`${API}/api/free`, { method: "POST", body }).then((r) => r.json());
+      if (!answer.done) {
+        freeKey = "";
+        write("lookmiz_libre", "");
+        sendText();
+        return toast("Le mode gratuit n'est plus actif sur ce téléphone.", 6000);
+      }
+      const mine = { ...answer.trace, gift: trace.gift, token };
+      bought.push(mine);
+      write("lookmiz_mine", bought);
+      paid.push(answer.trace);
+      trials = trials.filter((t) => !samePlace(t, mine));
+      write("lookmiz_traces", trials);
+      $("who").blur();
+      cancel();
+      buildTraces();
+      buildLabels();
+      updateMine();
+      celebrate(mine, true);
+      setTimeout(() => openCard(mine, true), 3900);
+    } catch (e) {
+      toast("La publication n'a pas marché. Réessaie dans un instant.", 5000);
+    } finally {
+      $("send").disabled = false;
+    }
   }
   $("sheet").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1070,9 +1146,9 @@ gl_FragColor=vec4(c,1.);}`;
       if (!from) return $("from").focus();
       trace.gift = { from, word: $("word").value.trim().slice(0, 60) };
     }
-    if (payLink) {
+    if (freeKey || payLink) {
       $("send").disabled = true;
-      return pay(trace);
+      return freeKey ? offer(trace) : pay(trace);
     }
     trials.push(trace);
     write("lookmiz_traces", trials.slice(-30));
@@ -1167,8 +1243,8 @@ gl_FragColor=vec4(c,1.);}`;
     $("own-form").hidden = true;
     $("own-actions").hidden = false;
     for (const id of ["own-edit", "own-move", "own-delete"]) $(id).hidden = t === pending;
-    $("own-pay").hidden = !(payLink && trials.includes(t));
-    $("own-pay").textContent = `Publier pour tout le monde · ${money(t.amount)}`;
+    $("own-pay").hidden = !((payLink || freeKey) && trials.includes(t));
+    $("own-pay").textContent = `Publier pour tout le monde · ${freeKey ? "gratuit" : money(Math.max(MINIMUM, t.amount))}`;
     const del = $("own-delete");
     del.textContent = "Supprimer";
     del.className = "ghost";
@@ -1228,7 +1304,7 @@ gl_FragColor=vec4(c,1.);}`;
   $("mine-close").addEventListener("click", closePanels);
   $("own-close").addEventListener("click", closePanels);
   $("own-card").addEventListener("click", () => openCard(owned));
-  $("own-pay").addEventListener("click", () => pay({ planet: owned.planet, lat: owned.lat, lon: owned.lon, name: owned.name, amount: owned.amount, gift: owned.gift }));
+  $("own-pay").addEventListener("click", () => (freeKey ? offer : pay)({ planet: owned.planet, lat: owned.lat, lon: owned.lon, name: owned.name, amount: owned.amount, gift: owned.gift }));
   $("own-edit").addEventListener("click", () => {
     $("own-actions").hidden = true;
     $("own-form").hidden = false;
@@ -2120,7 +2196,20 @@ gl_FragColor=vec4(c,1.);}`;
     pending.back = true;
     write("lookmiz_pending", pending);
   }
-  if (params.has("merci") || params.has("voir")) history.replaceState(null, "", location.pathname);
+  if (params.has("merci") || params.has("voir") || params.has("moi")) history.replaceState(null, "", location.pathname);
+  // lien du propriétaire : autorise ce téléphone à poser des traces gratuitement
+  if (params.has("moi"))
+    fetch(`${API}/api/enroll`, { method: "POST", body: new URLSearchParams() })
+      .then((r) => r.json())
+      .then((answer) => {
+        if (answer.done) {
+          freeKey = answer.key;
+          write("lookmiz_libre", freeKey);
+          sendText();
+          toast("C'est activé : sur ce téléphone, tes traces sont gratuites.", 9000);
+        } else toast(freeKey ? "Ce téléphone est déjà en mode gratuit." : "Ce lien gratuit n'est plus actif.", 8000);
+      })
+      .catch(() => toast("La connexion n'a pas marché. Rouvre le lien.", 8000));
   const target = back ? pending : seen && planetOf(seen[1]) ? { planet: seen[1], lat: Number(seen[2]) / 1000, lon: Number(seen[3]) / 1000 } : null;
   choose((target && planetOf(target.planet)) || PLANETS[0]);
   if (target) {

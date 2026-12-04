@@ -11,11 +11,11 @@
 <meta property="og:type" content="website"><meta property="og:site_name" content="Lookmiz"><meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="Lookmiz — Laisse ta trace dans l'univers"><meta property="og:description" content="Fais tourner la Terre, la Lune et les planètes, choisis un endroit et laisse ton empreinte dans l'univers."><meta property="og:url" content="https://lookmiz.com/">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Lookmiz","url":"https://lookmiz.com/","inLanguage":"fr","description":"Fais tourner la Terre, la Lune et les planètes, choisis un endroit et laisse ton empreinte dans l'univers."}</script>
-<link rel="icon" href="monde/icon.svg?v=9d64ad7d" type="image/svg+xml">
+<link rel="icon" href="monde/icon.svg?v=89486d7a" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="monde/monde.css?v=9d64ad7d">
+<link rel="stylesheet" href="monde/monde.css?v=89486d7a">
 </head>
 <body>
 <canvas id="space" aria-label="Planète en trois dimensions : faites glisser pour la faire tourner"></canvas>
@@ -69,12 +69,12 @@
   <p class="radio-note" id="radio-note"></p>
   <label>Plus tu donnes, plus ton empreinte brille</label>
   <div id="amounts">
-    <button type="button" data-eur="1"><b>1 €</b><span>Étincelle</span></button>
+    <button type="button" data-eur="3"><b>3 €</b><span>Étincelle</span></button>
     <button type="button" data-eur="5" class="on"><b>5 €</b><span>Étoile</span></button>
     <button type="button" data-eur="20"><b>20 €</b><span>Comète</span></button>
     <button type="button" data-eur="50"><b>50 €</b><span>Galaxie</span></button>
   </div>
-  <input id="other" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Autre montant (€)" aria-label="Autre montant en euros">
+  <input id="other" type="number" min="3" max="999" step="1" inputmode="numeric" placeholder="Autre montant (3 € minimum)" aria-label="Autre montant en euros, 3 minimum">
   <button type="submit" class="gold" id="send">Laisser ma trace · 5 €</button>
   <p class="small" id="pay-note">Le paiement ouvre bientôt : rien n'est débité pour l'instant.</p>
   <p class="small" id="terms" hidden>En payant, tu demandes la publication immédiate de ta trace et tu acceptes les <button type="button" class="link" id="terms-link">conditions</button>.</p>
@@ -124,7 +124,7 @@
     <p>Lookmiz. Site hébergé par GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.</p>
     <h4>Les traces : conditions de vente</h4>
     <p>Une trace affiche votre nom et une empreinte sur ce site. Elle est symbolique : elle ne donne aucun droit de propriété sur la Terre, la Lune ou une planète, et n'est pas un don à une association.</p>
-    <p>Vous choisissez le montant, de 1 € à 999 €, payé en une fois par Stripe. La taille de l'empreinte dépend du montant. La trace est publiée dès la confirmation du paiement : en payant, vous demandez cette publication immédiate et reconnaissez perdre votre droit de rétractation une fois la trace publiée (article L221-28 du Code de la consommation).</p>
+    <p>Vous choisissez le montant, de 3 € à 999 €, payé en une fois par Stripe. La taille de l'empreinte dépend du montant. La trace est publiée dès la confirmation du paiement : en payant, vous demandez cette publication immédiate et reconnaissez perdre votre droit de rétractation une fois la trace publiée (article L221-28 du Code de la consommation).</p>
     <p>Depuis l'appareil qui a servi à payer, vous pouvez modifier ou supprimer votre trace à tout moment. La suppression est définitive et sans remboursement. Les noms injurieux, haineux ou publicitaires sont remplacés ou retirés.</p>
     <p id="radio-info"></p>
     <p>Les étoiles argentées présentent de grandes figures de l'histoire de l'exploration : ce ne sont pas des acheteurs.</p>
@@ -138,8 +138,8 @@
 <div id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="monde/legendes.js?v=9d64ad7d"></script>
-<script src="monde/monde.js?v=9d64ad7d"></script>
+<script src="monde/legendes.js?v=89486d7a"></script>
+<script src="monde/monde.js?v=89486d7a"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "cdd9ad7e2e6f44e39d21157ecadb644e"}'></script>
 </body>
 </html>

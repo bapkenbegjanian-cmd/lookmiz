@@ -10,7 +10,7 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 #labels span{position:absolute;left:0;top:0;white-space:nowrap;font-size:.68rem;font-weight:600;letter-spacing:.02em;text-shadow:0 0 3px #000,0 0 3px #000,0 0 7px #000;transform:translate(-50%,-50%)}
 #labels span.trace{font-size:.74rem;font-weight:800;color:#2a1c00;background:linear-gradient(115deg,#caa04a,#fff2c8 55%,#d9ad55);border-radius:999px;padding:1px 10px;text-shadow:none;box-shadow:0 0 14px rgba(255,214,120,.55)}
-#labels span.legend{font-family:var(--serif);font-style:italic;font-size:.92rem;font-weight:700;color:#fdf8ec}
+#labels span.legend{font-family:var(--serif);font-style:italic;font-size:.84rem;font-weight:700;color:#fdf8ec}
 #labels span.city{color:#ffe6b0}
 #labels span.city::before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:#ffe6b0;margin-right:4px;vertical-align:middle;box-shadow:0 0 4px #000}
 
