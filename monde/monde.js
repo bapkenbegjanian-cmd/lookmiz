@@ -1138,6 +1138,7 @@ gl_FragColor=vec4(c,1.);}`;
   }
   $("sheet").addEventListener("submit", async (e) => {
     e.preventDefault();
+    soundOn();
     const name = $("who").value.trim().slice(0, 24);
     if (!draft || !name) return $("who").focus();
     const trace = { planet: current.id, lat: +draft.lat.toFixed(3), lon: +draft.lon.toFixed(3), name, amount, at: Date.now() };
@@ -1242,7 +1243,8 @@ gl_FragColor=vec4(c,1.);}`;
     describe(t, $("own-where"), () => owned === t);
     $("own-form").hidden = true;
     $("own-actions").hidden = false;
-    for (const id of ["own-edit", "own-move", "own-delete"]) $(id).hidden = t === pending;
+    for (const id of ["own-move", "own-delete"]) $(id).hidden = t === pending;
+    $("own-edit").hidden = !trials.includes(t); // une fois publiée, le nom est définitif : un paiement = un nom
     $("own-pay").hidden = !((payLink || freeKey) && trials.includes(t));
     $("own-pay").textContent = `Publier pour tout le monde · ${freeKey ? "gratuit" : money(Math.max(MINIMUM, t.amount))}`;
     const del = $("own-delete");
@@ -1349,6 +1351,83 @@ gl_FragColor=vec4(c,1.);}`;
       flying.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 70, life: 0, span: 0.8 + Math.random(), r: 1 + Math.random() * 2.4 });
     }
   }
+  /* le bruit de la radio : parasites, sifflement de recherche, crépitements électriques, bips, puis l'arrivée */
+  const Audio3 = window.AudioContext || window.webkitAudioContext;
+  let audio = null;
+  // les navigateurs n'autorisent le son qu'après un geste : on le prépare au premier toucher
+  function soundOn() {
+    if (!Audio3) return null;
+    if (!audio) audio = new Audio3();
+    if (audio.state !== "running") audio.resume().catch(() => {});
+    return audio;
+  }
+  window.addEventListener("pointerdown", soundOn, true);
+  const audible = () => !!audio && audio.state === "running";
+  // joue le bruit à partir de « start » ; l'onde arrive « travel » secondes plus tard
+  function radioSound(out, start, travel) {
+    const c = audio;
+    const end = start + travel;
+    const volume = (points) => {
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, points[0][0]);
+      for (const [when, v] of points.slice(1)) g.gain.linearRampToValueAtTime(v, when);
+      g.connect(out);
+      return g;
+    };
+    const noise = (seconds, fill) => {
+      const buffer = c.createBuffer(1, Math.ceil(c.sampleRate * seconds), c.sampleRate);
+      fill(buffer.getChannelData(0));
+      const source = c.createBufferSource();
+      source.buffer = buffer;
+      return source;
+    };
+    const length = travel + 1.4;
+    const hiss = noise(length, (d) => {
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (0.7 + 0.3 * Math.sin(i / 900) * Math.sin(i / 3700));
+    });
+    const band = c.createBiquadFilter();
+    band.type = "bandpass";
+    band.Q.value = 1.4;
+    band.frequency.setValueAtTime(500, start);
+    band.frequency.exponentialRampToValueAtTime(3200, start + travel * 0.45);
+    band.frequency.exponentialRampToValueAtTime(900, start + travel * 0.75);
+    band.frequency.exponentialRampToValueAtTime(1800, end);
+    hiss.connect(band).connect(volume([[start, 0], [start + 0.12, 0.22], [end - 0.5, 0.13], [end, 0.05], [start + length, 0.0001]]));
+    hiss.start(start);
+    let spark = 0;
+    const crackle = noise(length, (d) => {
+      for (let i = 0; i < d.length; i++) {
+        if (Math.random() < 0.0004) spark = 0.5 + Math.random() * 0.5;
+        d[i] = spark * (Math.random() * 2 - 1);
+        spark *= 0.985;
+      }
+    });
+    crackle.connect(volume([[start, 0.5], [end, 0.5], [start + length, 0.0001]]));
+    crackle.start(start);
+    const tone = (type, from, steps, points) => {
+      const o = c.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(from, points[0][0]);
+      for (const [when, f] of steps) o.frequency.exponentialRampToValueAtTime(f, when);
+      o.connect(volume(points));
+      o.start(points[0][0]);
+      o.stop(points[points.length - 1][0] + 0.05);
+    };
+    // le sifflement quand on cherche la station
+    tone("sine", 2600, [[start + 0.45, 520], [start + 0.8, 1900], [start + 1.1, 760]], [[start, 0], [start + 0.1, 0.07], [start + 0.9, 0.05], [start + 1.15, 0]]);
+    // les bips, comme un message en morse
+    let at = start + travel * 0.5;
+    for (const long of [0, 0, 1, 0, 1]) {
+      const d = long ? 0.16 : 0.07;
+      if (at + d > end) break;
+      tone("sine", 840, [], [[at, 0], [at + 0.008, 0.16], [at + d, 0.16], [at + d + 0.012, 0]]);
+      at += d + 0.075;
+    }
+    // l'arrivée : un choc grave et une note claire
+    tone("sine", 150, [[end + 0.5, 42]], [[end, 0], [end + 0.02, 0.5], [end + 0.6, 0.0001]]);
+    for (const [f, v] of [[880, 0.14], [1318.5, 0.09], [1760, 0.05]]) tone("sine", f, [], [[end, 0], [end + 0.02, v], [end + 1.8, 0.0001]]);
+  }
+
   const RADIO_MS = 1900; // temps de trajet de l'onde à l'écran
   const signals = [];
   // l'onde radio : une antenne, puis des arcs qui filent en courbe jusqu'à l'endroit visé
@@ -1412,6 +1491,7 @@ gl_FragColor=vec4(c,1.);}`;
     const n = vec(t.lat, t.lon);
     const hit = radio ? RADIO_MS : 550;
     if (radio) signals.push({ n, planet: t.planet, start: performance.now() });
+    if (radio && audible()) radioSound(audio.destination, audio.currentTime + 0.05, RADIO_MS / 1000);
     for (let i = 0; i < 3; i++) {
       const wave = new T.Mesh(new T.RingGeometry(0.86, 1, 64), new T.MeshBasicMaterial({ color: 0xffdc8a, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
       wave.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), n);
@@ -1687,7 +1767,7 @@ gl_FragColor=vec4(c,1.);}`;
 
   /* ================= l'animation vidéo ================= */
   const FILM_S = 8; // secondes
-  const FILM_TYPE = window.MediaRecorder && HTMLCanvasElement.prototype.captureStream ? ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((x) => MediaRecorder.isTypeSupported(x)) : null;
+  const FILM_TYPE = window.MediaRecorder && HTMLCanvasElement.prototype.captureStream ? ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((x) => MediaRecorder.isTypeSupported(x)) : null;
   // dessine l'instant s de l'animation (720 × 960)
   function drawFilm(g, s, job) {
     const W = 720;
@@ -1875,7 +1955,10 @@ gl_FragColor=vec4(c,1.);}`;
     job.where = where;
     renderCard();
     $("card-film").disabled = false;
-    if (animate) playFilm();
+    if (!animate) return;
+    // sans geste préalable (retour de paiement), le son est bloqué : un toucher lance la vidéo sonore
+    if (!Audio3 || audible()) playFilm();
+    else $("card-film").textContent = "Voir l'animation avec le son";
   }
 
   // ce qui est affiché : la carte, la vidéo en cours d'enregistrement, ou la vidéo prête
@@ -1888,7 +1971,11 @@ gl_FragColor=vec4(c,1.);}`;
     video.hidden = view !== "film";
     if (view === "film") {
       if (video.getAttribute("src") !== card.filmUrl) video.src = card.filmUrl;
-      video.play().catch(() => {});
+      video.muted = false;
+      video.play().catch(() => {
+        video.muted = true;
+        video.play().catch(() => {});
+      });
     } else video.pause();
     $("card-msg").hidden = view !== "card";
     $("film-status").hidden = view === "card";
@@ -1903,6 +1990,7 @@ gl_FragColor=vec4(c,1.);}`;
     const run = take;
     take = null;
     cancelAnimationFrame(run.frame);
+    if (run.sound) run.sound.disconnect();
     if (run.recorder.state !== "inactive") run.recorder.stop();
   }
   function dropCard() {
@@ -1920,26 +2008,40 @@ gl_FragColor=vec4(c,1.);}`;
     if (!job || !job.bare || !FILM_TYPE) return;
     const words = $("card-msg").value.trim();
     stopTake();
-    if (job.film && job.words === words) return showView("film");
+    soundOn();
+    if (job.film && job.words === words && (job.loud || !audible())) return showView("film");
     job.words = words;
     job.film = null;
     const film = $("film");
     const g = film.getContext("2d");
     drawFilm(g, 0, job);
     let recorder;
+    let sound = null;
     try {
-      recorder = new MediaRecorder(film.captureStream(30), { mimeType: FILM_TYPE, videoBitsPerSecond: 5000000 });
+      const stream = film.captureStream(30);
+      job.loud = audible();
+      if (job.loud) {
+        // le bruit s'entend pendant l'enregistrement et entre dans la vidéo
+        const tape = audio.createMediaStreamDestination();
+        sound = audio.createGain();
+        sound.connect(tape);
+        sound.connect(audio.destination);
+        stream.addTrack(tape.stream.getAudioTracks()[0]);
+      }
+      recorder = new MediaRecorder(stream, { mimeType: FILM_TYPE, videoBitsPerSecond: 5000000 });
       recorder.start();
+      if (sound) radioSound(sound, audio.currentTime + 1.2, 2.3);
     } catch (e) {
       $("card-film").hidden = true;
       return toast("La vidéo n'est pas possible sur cet appareil : la carte reste disponible.", 5000);
     }
-    const run = (take = { recorder });
+    const run = (take = { recorder, sound });
     const parts = [];
     recorder.ondataavailable = (e) => e.data.size && parts.push(e.data);
     recorder.onstop = () => {
       if (take !== run || card !== job) return; // abandonnée
       take = null;
+      if (sound) sound.disconnect();
       const type = FILM_TYPE.split(";")[0];
       job.film = new File(parts, `ma-trace-lookmiz.${type.endsWith("mp4") ? "mp4" : "webm"}`, { type });
       if (job.filmUrl) URL.revokeObjectURL(job.filmUrl);
