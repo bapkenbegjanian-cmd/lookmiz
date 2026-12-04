@@ -441,28 +441,32 @@ gl_FragColor=vec4(c,1.);}`;
     if (center) {
       stamp++;
       const reach = Math.min(80, (alt * Math.tan((camera.fov / 2) * D2R) * 1.2) / D2R);
-      let list;
-      for (; level >= 4; level--) {
-        const s = 180 / 2 ** level;
+      // morceaux couvrant la vue à un niveau de détail donné (null s'il y en aurait trop)
+      const cover = (l) => {
+        const s = 180 / 2 ** l;
         const wide = Math.min(179, (reach * Math.max(0.6, camera.aspect * 1.15)) / Math.max(0.15, Math.cos(center.lat * D2R)));
         const y1 = Math.max(0, Math.floor((90 - center.lat - reach) / s));
-        const y2 = Math.min(2 ** level - 1, Math.floor((90 - center.lat + reach) / s));
+        const y2 = Math.min(2 ** l - 1, Math.floor((90 - center.lat + reach) / s));
         const x1 = Math.floor((center.lon + 180 - wide) / s);
         const x2 = Math.floor((center.lon + 180 + wide) / s);
-        if ((x2 - x1 + 1) * (y2 - y1 + 1) > 48) continue;
-        list = [];
-        const cols = 2 ** (level + 1);
+        if ((x2 - x1 + 1) * (y2 - y1 + 1) > 48) return null;
+        const list = [];
+        const cols = 2 ** (l + 1);
         for (let y = y1; y <= y2; y++)
-          for (let x = x1; x <= x2; x++) list.push({ x: ((x % cols) + cols) % cols, y, d: Math.hypot((x + 0.5) * s - 180 - center.lon, 90 - (y + 0.5) * s - center.lat) });
-        break;
-      }
+          for (let x = x1; x <= x2; x++) list.push({ level: l, x: ((x % cols) + cols) % cols, y, d: Math.hypot((x + 0.5) * s - 180 - center.lon, 90 - (y + 0.5) * s - center.lat) });
+        return list.sort((a, b) => a.d - b.d);
+      };
+      let list = null;
+      while (level >= 4 && !(list = cover(level))) level--;
+      // d'abord quelques grands morceaux (vite chargés), puis les détails
+      const wanted = [...((level >= 7 && cover(level - 3)) || []), ...(list || [])];
       queue = [];
-      for (const q of (list || []).sort((a, b) => a.d - b.d)) {
-        const key = `${p.id}/${level}/${q.x}/${q.y}`;
+      for (const q of wanted) {
+        const key = `${p.id}/${q.level}/${q.x}/${q.y}`;
         needed.add(key);
         let t = tiles.get(key);
         if (!t) {
-          t = { key, planet: p.id, level, x: q.x, y: q.y, url: p.tiles.url(level, q.x, q.y), state: "wait" };
+          t = { key, planet: p.id, level: q.level, x: q.x, y: q.y, url: p.tiles.url(q.level, q.x, q.y), state: "wait" };
           tiles.set(key, t);
         }
         t.used = stamp;
