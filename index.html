@@ -12,7 +12,7 @@
 <meta property="og:title" content="Lookmiz — Laisse ta trace sur une planète"><meta property="og:description" content="Fais tourner la Terre, la Lune et les planètes en 3D, choisis un endroit et laisse ta trace."><meta property="og:url" content="https://lookmiz.com/">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Lookmiz","url":"https://lookmiz.com/","inLanguage":"fr","description":"Fais tourner la Terre, la Lune et les planètes en 3D, choisis un endroit et laisse ta trace."}</script>
 <link rel="icon" href="ciel/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="monde/monde.css?v=ffdb79b8">
+<link rel="stylesheet" href="monde/monde.css?v=b2e9cd28">
 </head>
 <body>
 <canvas id="space" aria-label="Planète en trois dimensions : faites glisser pour la faire tourner"></canvas>
@@ -32,7 +32,7 @@
 <footer id="dock">
   <div id="planets" role="tablist" aria-label="Choisir une planète"></div>
   <button type="button" id="leave" class="gold">Laisser ma trace</button>
-  <p class="links"><a href="direct/" id="sky-link">Voir le ciel en direct</a><button type="button" id="about">Crédits</button><a href="legal/">Mentions légales</a></p>
+  <p class="links"><button type="button" id="mine-open" hidden>Mes traces</button><a href="direct/" id="sky-link">Voir le ciel en direct</a><button type="button" id="about">Crédits</button><a href="legal/">Mentions légales</a></p>
 </footer>
 
 <section id="pick" hidden>
@@ -43,7 +43,7 @@
 <form id="sheet" hidden>
   <div class="sheet-top"><strong id="where"></strong><button type="button" id="close" aria-label="Fermer">×</button></div>
   <label for="who">Ton nom</label>
-  <input id="who" maxlength="24" placeholder="Ex. : Sarah" autocomplete="off" required>
+  <input id="who" maxlength="24" placeholder="Ton prénom" autocomplete="off" required>
   <label>Combien veux-tu donner ? Plus tu donnes, plus ta trace est grande.</label>
   <div id="amounts">
     <button type="button" data-eur="1">1 €</button>
@@ -58,6 +58,19 @@
   <p class="small">La trace est symbolique : elle existe sur ce site et ne donne aucun droit sur la planète.</p>
 </form>
 
+<section id="mine" hidden>
+  <div class="sheet-top"><strong>Mes traces</strong><button type="button" class="x" id="mine-close" aria-label="Fermer">×</button></div>
+  <ul id="mine-list"></ul>
+  <p class="small" id="mine-note"></p>
+</section>
+
+<section id="card" hidden>
+  <div id="card-view"><p id="card-wait">Je prépare ta carte…</p><img id="card-img" alt="Ta carte souvenir"></div>
+  <input id="card-msg" maxlength="60" placeholder="Un petit mot (facultatif) : Joyeux anniversaire !" autocomplete="off">
+  <button type="button" class="gold" id="card-share">Envoyer</button>
+  <p class="card-more"><button type="button" id="card-save">Télécharger</button><button type="button" id="card-close">Fermer</button></p>
+</section>
+
 <div id="toast" role="status" hidden></div>
 
 <div id="credits" hidden>
@@ -66,7 +79,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="monde/monde.js?v=ffdb79b8"></script>
+<script src="monde/monde.js?v=b2e9cd28"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "cdd9ad7e2e6f44e39d21157ecadb644e"}'></script>
 </body>
 </html>

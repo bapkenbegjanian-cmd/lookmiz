@@ -189,6 +189,7 @@
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const SUN = new T.Vector3(-0.55, 0.38, 0.74).normalize(); // lumière venant de face et d'un côté : la planète reste entière
 
+  let stars;
   {
     const n = 1500;
     const pos = new Float32Array(n * 3);
@@ -199,7 +200,8 @@
     }
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.BufferAttribute(pos, 3));
-    scene.add(new T.Points(geo, new T.PointsMaterial({ color: 0xdfe6ff, size: 1.4, sizeAttenuation: false, transparent: true, opacity: 0.75 })));
+    stars = new T.Points(geo, new T.PointsMaterial({ color: 0xdfe6ff, size: 1.4, sizeAttenuation: false, transparent: true, opacity: 0.75 }));
+    scene.add(stars);
   }
 
   const globe = new T.Group();
@@ -508,13 +510,13 @@ gl_FragColor=vec4(c,1.);}`;
   }
   const footGeo = new T.PlaneGeometry(1, 2);
   const footMat = (map, opacity) => new T.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false });
-  const GOLD = footMat(footTexture("#fff0bd", "#d39a2f", "#5a3d05"), 1);
-  const SILVER = footMat(footTexture("#ffffff", "#aeb8d4", "#38405c"), 0.88);
+  const footImage = footTexture("#fff0bd", "#d39a2f", "#5a3d05");
+  const GOLD = footMat(footImage, 1);
   // empreintes volontairement petites : il doit rester de la place pour beaucoup de monde
   const sizeFor = (eur) => Math.min(0.036, 0.0075 * (1 + Math.log2(Math.max(1, eur)) * 0.42));
 
   function footprint(t) {
-    const m = new T.Mesh(footGeo, t.example ? SILVER : GOLD);
+    const m = new T.Mesh(footGeo, GOLD);
     const n = vec(t.lat, t.lon);
     let east = new T.Vector3(0, 1, 0).cross(n);
     if (east.lengthSq() < 1e-6) east = new T.Vector3(1, 0, 0);
@@ -535,28 +537,6 @@ gl_FragColor=vec4(c,1.);}`;
     m.position.copy(m.userData.n).multiplyScalar(1 + Math.max(2e-5, Math.min(0.0085, alt * 0.03)));
   }
 
-  // Noms d'exemple, toujours signalés comme tels : ils montrent à quoi ressemblera la planète
-  const NAMES = "Léa,Karim,Sofia,Lucas,Inès,Mateo,Anahit,Yuki,Amara,Noah,Zoé,Hugo,Lina,Aram,Chloé,Omar,Maya,Louis,Nour,Elena,Sami,Clara,Ravi,Mei,Diego,Sarah,Adam,Julia,Tigran,Fatou,Léo,Alice,Mehdi,Emma,Kenji,Olivia,Ibrahim,Camille,Marco,Anna,Jules,Aïcha,Pablo,Nina,Arthur,Salma,Ivan,Rose,Enzo,Hana,Gabriel,Mila,Yanis,Lou,Mariam,Nathan,Eva,Bilal,Théo,Lucie,Andrés,Jade,Samir,Ella,Raphaël,Iris,Malik,Lily,Vahé,Oscar,Sana,Victor,Ana,Kylian,Luna,Axel,Meryem,Paul,Mira,Daniel,Zeynep,Antoine,Nora,Robin,Asma,Simon,Lola,Idris,Marie,Sacha".split(",");
-  const AMOUNTS = [50, 20, 20, 10, 5, 5, 3, 2, 1, 1];
-  const EARTH_SPOTS = [[48.86, 2.35], [40.18, 44.51], [14.93, -23.51], [45.5, -73.57], [35.68, 139.69], [-23.55, -46.63], [14.72, -17.45], [31.63, -8.0], [-33.87, 151.21], [28.61, 77.21]];
-  const random = (i) => {
-    const x = Math.sin(i * 999.7 + 3.1) * 43758.5453;
-    return x - Math.floor(x);
-  };
-  const examples = PLANETS.flatMap((p, pi) =>
-    AMOUNTS.map((_, k) => {
-      const earth = p.earth ? EARTH_SPOTS[k] : null;
-      return {
-        planet: p.id,
-        lat: earth ? earth[0] : +((random(pi * 31 + k * 7) - 0.5) * 90).toFixed(2),
-        lon: earth ? earth[1] : +(((k * 36 + random(pi * 17 + k * 13) * 28 + pi * 11) % 360) - 180).toFixed(2),
-        name: NAMES[(pi * 10 + k) % NAMES.length],
-        amount: AMOUNTS[(k * 3 + pi) % 10],
-        example: true,
-      };
-    })
-  );
-
   const read = (key, empty) => {
     try {
       return JSON.parse(localStorage.getItem(key)) || empty;
@@ -571,16 +551,18 @@ gl_FragColor=vec4(c,1.);}`;
       /* stockage indisponible */
     }
   };
-  let trials = read("lookmiz_traces", []).filter((t) => Number.isFinite(t.lat) && Number.isFinite(t.lon));
+  const valid = (t) => t && Number.isFinite(t.lat) && Number.isFinite(t.lon);
+  let trials = read("lookmiz_traces", []).filter(valid); // essais (paiement fermé)
+  let bought = read("lookmiz_mine", []).filter(valid); // traces payées depuis cet appareil, avec leur code de suppression
+  let pending = read("lookmiz_pending", null); // paiement parti, pas encore confirmé
+  if (!valid(pending) || Date.now() - pending.at > 7 * 86400000) pending = null;
   let paid = [];
   let payLink = null;
-  let waiting = null; // trace payée à l'instant, en attente de confirmation
+  const arriving = () => (pending && pending.back ? pending : null);
+  const isMine = (t) => t === pending || trials.includes(t) || bought.some((m) => m.ref === t.ref);
+  const myTraces = () => [...(arriving() ? [pending] : []), ...bought, ...(payLink ? [] : trials)];
   function tracesOf(id) {
-    const real = paid.filter((t) => t.planet === id);
-    const mine = payLink ? [] : trials.filter((t) => t.planet === id);
-    const wait = waiting && waiting.planet === id ? [waiting] : [];
-    const demo = real.length < 10 ? examples.filter((t) => t.planet === id) : [];
-    return [...wait, ...mine, ...real, ...demo];
+    return [arriving(), ...(payLink ? [] : trials), ...paid].filter((t) => t && t.planet === id);
   }
 
   /* ================= état, caméra ================= */
@@ -709,6 +691,11 @@ gl_FragColor=vec4(c,1.);}`;
     buildLabels();
     resize();
     camera.position.z = baseDistance;
+    // prêt à être touché ou photographié avant même la première image affichée
+    globe.rotation.set(pitch, yaw, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    scene.updateMatrixWorld();
   }
 
   function buildTraces() {
@@ -728,9 +715,8 @@ gl_FragColor=vec4(c,1.);}`;
     const p = current;
     addTags(
       tracesOf(p.id)
-        .slice()
-        .sort((a, b) => !!a.example - !!b.example || b.amount - a.amount)
-        .map((t) => label(t === waiting ? `${t.name} · en cours` : t.example ? `${t.name} · exemple` : t.name, t.lat, t.lon, "trace", t.amount, t.example ? "trace ex" : "trace"))
+        .sort((a, b) => isMine(b) - isMine(a) || b.amount - a.amount)
+        .map((t) => label(t === pending ? `${t.name} · en cours` : t.name, t.lat, t.lon, "trace", isMine(t) ? 999 : t.amount, "trace"))
     );
     addTags((p.places || []).map(([n, lat, lon]) => label(n, lat, lon, "place", 1, "")));
     if (p.earth) {
@@ -781,7 +767,7 @@ gl_FragColor=vec4(c,1.);}`;
       let y = 0;
       if (ok) {
         point.copy(t.v).applyMatrix4(globe.matrixWorld).project(camera);
-        x = ((point.x + 1) / 2) * width;
+        x = ((point.x + 1) / 2) * width + (t.kind === "city" ? t.wide / 2 - 6 : 0); // le point de la ville est à sa place exacte
         y = ((1 - point.y) / 2) * height - (t.kind === "trace" ? 17 : 0);
         ok = x - t.wide / 2 > -6 && x + t.wide / 2 < width + 6 && y > top - 20 && y < bottom - 6 && !taken.some((r) => Math.abs(r.y - y) < 15 && Math.abs(r.x - x) < (r.w + t.wide) / 2);
       }
@@ -795,7 +781,7 @@ gl_FragColor=vec4(c,1.);}`;
           $("labels").appendChild(t.el);
         }
         t.el.style.display = "";
-        t.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+        t.el.style.transform = t.kind === "city" ? `translate(${x - t.wide / 2 + 3.5}px,${y}px) translate(0,-50%)` : `translate(${x}px,${y}px) translate(-50%,-50%)`;
       } else if (t.el) t.el.style.display = "none";
     };
     for (const kind of Object.keys(order)) for (const t of tags) if (t.kind === kind) draw(t);
@@ -873,7 +859,7 @@ gl_FragColor=vec4(c,1.);}`;
       const foot = ray.intersectObjects(traces.children)[0];
       if (foot && spot) {
         const t = foot.object.userData.trace;
-        return toast(t.example ? `${t.name} : trace d'exemple de ${money(t.amount)}` : `${t.name} a laissé une trace de ${money(t.amount)}`, 2600);
+        return isMine(t) ? openMine() : toast(`${t.name} a laissé une trace de ${money(t.amount)}`, 2600);
       }
       if (spot && current.earth) toast(countryAt(spot.lat, spot.lon) || "L'océan", 1600);
       return;
@@ -918,7 +904,7 @@ gl_FragColor=vec4(c,1.);}`;
     timer = setTimeout(() => ($("toast").hidden = true), ms || 5000);
   }
   function sendText() {
-    $("send").textContent = payLink ? `Payer ${money(amount)} et laisser ma trace` : `Essayer ma trace · ${money(amount)}`;
+    $("send").textContent = payLink ? `Payer ${money(amount)} et laisser ma trace` : "Essayer (paiement pas encore ouvert)";
     $("pay-note").hidden = !!payLink;
     $("terms").hidden = !payLink;
   }
@@ -943,14 +929,20 @@ gl_FragColor=vec4(c,1.);}`;
     setAmount(Number(e.target.value));
   });
   const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  $("sheet").addEventListener("submit", (e) => {
+  const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  $("sheet").addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = $("who").value.trim().slice(0, 24);
     if (!draft || !name) return $("who").focus();
-    const trace = { planet: current.id, lat: +draft.lat.toFixed(3), lon: +draft.lon.toFixed(3), name, amount };
+    const trace = { planet: current.id, lat: +draft.lat.toFixed(3), lon: +draft.lon.toFixed(3), name, amount, at: Date.now() };
     if (payLink) {
-      const ref = `t1_${trace.planet}_${Math.round(trace.lat * 1000)}_${Math.round(trace.lon * 1000)}_${encode(name)}`;
-      write("lookmiz_pending", { ...trace, ref, at: Date.now() });
+      $("send").disabled = true;
+      // code secret gardé sur cet appareil : lui seul permettra de supprimer la trace
+      const token = hex(crypto.getRandomValues(new Uint8Array(24)));
+      const proof = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)))).slice(0, 16);
+      const ref = `t2_${trace.planet}_${Math.round(trace.lat * 1000)}_${Math.round(trace.lon * 1000)}_${proof}_${encode(name)}`;
+      write("lookmiz_pending", { ...trace, ref, token });
+      pending = null;
       window.location.href = `${payLink.url}?client_reference_id=${ref}&__prefilled_amount=${amount * 100}`;
       return;
     }
@@ -960,7 +952,363 @@ gl_FragColor=vec4(c,1.);}`;
     cancel();
     buildTraces();
     buildLabels();
-    toast("Voici ta trace ! C'est un essai : rien n'a été débité et elle n'est visible que sur ton appareil.", 7000);
+    updateMine();
+    openCard(trace);
+  });
+  // retour arrière depuis la page de paiement
+  window.addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    $("send").disabled = false;
+    pending = read("lookmiz_pending", null);
+    if (!valid(pending)) pending = null;
+    refreshServer();
+  });
+
+  /* ================= mes traces ================= */
+  const planetOf = (id) => PLANETS.find((p) => p.id === id);
+  const on = (id) => `sur ${planetOf(id).name.replace(/^La /, "la ")}`;
+  async function placeName(t) {
+    const p = planetOf(t.planet);
+    const near = (list, max) => {
+      let best = null;
+      let d = max;
+      for (const c of list) {
+        const k = Math.hypot(c.lat - t.lat, (c.lon - t.lon) * Math.cos(t.lat * D2R));
+        if (k < d) [d, best] = [k, c];
+      }
+      return best;
+    };
+    if (p.earth) {
+      const [, cities] = await Promise.all([loadCountries(), loadCities(50)]);
+      const land = countryAt(t.lat, t.lon);
+      const city = near(cities, 1.6);
+      return city ? `Près de ${city.name}${land ? `, ${land}` : ""}` : land || "En pleine mer";
+    }
+    const spot = near((p.places || []).map(([name, lat, lon]) => ({ name, lat, lon })), 14);
+    return spot ? `Près de ${spot.name}` : p.name;
+  }
+  const degrees = (v, plus, minus) => `${Math.abs(v).toFixed(2).replace(".", ",")}° ${v >= 0 ? plus : minus}`;
+
+  function updateMine() {
+    $("mine-open").hidden = !myTraces().length;
+  }
+  function openMine() {
+    const list = $("mine-list");
+    list.textContent = "";
+    for (const t of myTraces().slice().reverse()) {
+      const state = trials.includes(t) ? " · essai" : t === pending ? " · en cours" : "";
+      const li = document.createElement("li");
+      const title = document.createElement("b");
+      title.textContent = `${t.name} · ${money(t.amount)}${state}`;
+      const sub = document.createElement("span");
+      sub.textContent = planetOf(t.planet).name;
+      placeName(t).then((where) => (sub.textContent = where === planetOf(t.planet).name ? where : `${planetOf(t.planet).name} · ${where}`));
+      const actions = document.createElement("p");
+      const button = (text, go, cls) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = text;
+        if (cls) b.className = cls;
+        b.addEventListener("click", () => go(b));
+        actions.appendChild(b);
+      };
+      button("Voir", () => {
+        $("mine").hidden = true;
+        visit(t);
+      });
+      button("Ma carte", () => openCard(t), "line");
+      if (t !== pending)
+        button("Supprimer", (b) => {
+          if (b.dataset.sure) return removeTrace(t);
+          b.dataset.sure = "1";
+          b.textContent = "Confirmer ?";
+          b.className = "danger";
+        });
+      li.append(title, sub, actions);
+      list.appendChild(li);
+    }
+    $("mine-note").textContent = bought.length ? "Supprimer une trace payée est définitif, sans remboursement." : "";
+    $("mine").hidden = false;
+  }
+  function visit(t) {
+    if (current.id !== t.planet) choose(planetOf(t.planet));
+    flyTo(t.lat, t.lon);
+    setZoom((baseDistance - 1) / (planetOf(t.planet).earth ? 0.25 : 0.7));
+  }
+  async function removeTrace(t) {
+    if (trials.includes(t)) {
+      trials = trials.filter((x) => x !== t);
+      write("lookmiz_traces", trials);
+    } else {
+      try {
+        const answer = await fetch(`${API}/api/remove`, { method: "POST", body: new URLSearchParams({ token: t.token || "" }) }).then((r) => r.json());
+        if (!answer.removed) throw new Error("refus");
+      } catch (e) {
+        return toast("La suppression n'a pas marché. Réessaie dans un instant.", 5000);
+      }
+      bought = bought.filter((x) => x !== t);
+      write("lookmiz_mine", bought);
+      paid = paid.filter((x) => x.ref !== t.ref);
+    }
+    buildTraces();
+    buildLabels();
+    updateMine();
+    if (myTraces().length) openMine();
+    else $("mine").hidden = true;
+    toast("Ta trace est supprimée.", 3500);
+  }
+  $("mine-open").addEventListener("click", openMine);
+  $("mine-close").addEventListener("click", () => ($("mine").hidden = true));
+
+  /* ================= carte souvenir ================= */
+  // photo de la planète entière, tournée vers l'endroit de la trace
+  function snapshot(t) {
+    const p = current;
+    const S = 900;
+    const keep = { ratio: renderer.getPixelRatio(), rx: globe.rotation.x, ry: globe.rotation.y, z: camera.position.z, near: camera.near, night: shared.night.value, cloud: cloudMat.uniforms.opacity.value, halo: halo.visible, lines: borders.material.opacity };
+    const hidden = [...tiles.values()].filter((x) => x.mesh && x.mesh.visible).map((x) => x.mesh);
+    hidden.forEach((m) => (m.visible = false));
+    traces.visible = stars.visible = false;
+    renderer.setPixelRatio(1);
+    renderer.setSize(S, S, false);
+    camera.aspect = 1;
+    camera.clearViewOffset();
+    camera.near = 0.1;
+    camera.position.z = p.ring ? 8.3 : 3.9;
+    camera.updateProjectionMatrix();
+    camera.lookAt(0, 0, 0);
+    globe.rotation.set(Math.max(-1.2, Math.min(1.2, t.lat * D2R * 0.75 + (p.ring ? 0.3 : 0))), -Math.PI / 2 - t.lon * D2R - 0.1, 0);
+    shared.night.value = 0;
+    cloudMat.uniforms.opacity.value = p.earth && clouds.userData.ready ? 0.4 : 0;
+    borders.material.opacity = 0.28;
+    halo.visible = !!p.atmo;
+    const mark = footprint(t);
+    mark.scale.setScalar(Math.max(0.045, sizeFor(t.amount) * 2.4));
+    mark.position.copy(mark.userData.n).multiplyScalar(1.015);
+    globe.add(mark);
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    shared.sunLocal.value.copy(SUN).applyQuaternion(inverse.copy(globe.quaternion).invert());
+    renderer.render(scene, camera);
+    const image = canvas(S, S);
+    image.getContext("2d").drawImage(renderer.domElement, 0, 0, S, S);
+    const v = mark.position.clone().applyMatrix4(globe.matrixWorld).project(camera);
+    globe.remove(mark);
+    // tout remettre comme avant
+    hidden.forEach((m) => (m.visible = true));
+    traces.visible = stars.visible = true;
+    shared.night.value = keep.night;
+    cloudMat.uniforms.opacity.value = keep.cloud;
+    borders.material.opacity = keep.lines;
+    halo.visible = keep.halo;
+    globe.rotation.set(keep.rx, keep.ry, 0);
+    renderer.setPixelRatio(keep.ratio);
+    camera.near = keep.near;
+    resize();
+    camera.position.z = keep.z;
+    return { image, x: ((v.x + 1) / 2) * S, y: ((1 - v.y) / 2) * S };
+  }
+  // vue rapprochée de l'endroit, pour la loupe (les planètes sans sol n'en ont pas)
+  async function closeUp(t) {
+    const p = planetOf(t.planet);
+    const out = canvas(480, 480);
+    const g = out.getContext("2d");
+    if (p.earth) {
+      const d = 0.13;
+      const w = d / Math.max(0.2, Math.cos(t.lat * D2R));
+      const img = await loadImage(`${SENTINEL.replace("width=256&height=256", "width=480&height=480")}&bbox=${t.lon - w},${t.lat - d},${t.lon + w},${t.lat + d}`);
+      if (!img) return null;
+      g.drawImage(img, 0, 0, 480, 480);
+      return out;
+    }
+    if (!p.tiles) return null;
+    const level = Math.min(p.tiles.max, p.id === "lune" ? 7 : 6);
+    const s = 180 / 2 ** level;
+    const span = s * 1.5;
+    const x0 = t.lon + 180 - span / 2;
+    const y0 = 90 - t.lat - span / 2;
+    const cols = 2 ** (level + 1);
+    const jobs = [];
+    for (let y = Math.floor(y0 / s); y <= Math.floor((y0 + span) / s); y++) {
+      if (y < 0 || y >= 2 ** level) continue;
+      for (let x = Math.floor(x0 / s); x <= Math.floor((x0 + span) / s); x++)
+        jobs.push(loadImage(p.tiles.url(level, ((x % cols) + cols) % cols, y)).then((img) => img && g.drawImage(img, ((x * s - x0) / span) * 480, ((y * s - y0) / span) * 480, (s / span) * 480 + 1, (s / span) * 480 + 1)));
+    }
+    await Promise.all(jobs);
+    return out;
+  }
+  function drawCard(t, shot, near, where, message) {
+    const W = 1080;
+    const H = 1350;
+    const cv = canvas(W, H);
+    const g = cv.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#0d1536");
+    bg.addColorStop(0.55, "#060a1d");
+    bg.addColorStop(1, "#010207");
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    const rnd = (i) => {
+      const x = Math.sin(i * 91.7 + 5.3) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    g.fillStyle = "#fff";
+    for (let i = 0; i < 280; i++) {
+      g.globalAlpha = 0.2 + rnd(i * 3 + 2) * 0.65;
+      g.beginPath();
+      g.arc(rnd(i * 3) * W, rnd(i * 3 + 1) * H, rnd(i * 7) < 0.93 ? 1.1 : 2.3, 0, 7);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    const glow = g.createRadialGradient(540, 650, 120, 540, 650, 540);
+    glow.addColorStop(0, "rgba(86,122,255,.34)");
+    glow.addColorStop(1, "rgba(86,122,255,0)");
+    g.fillStyle = glow;
+    g.fillRect(0, 0, W, H);
+    const gold = g.createLinearGradient(200, 0, 880, 0);
+    gold.addColorStop(0, "#d2a448");
+    gold.addColorStop(0.5, "#fff0bd");
+    gold.addColorStop(1, "#d2a448");
+    g.strokeStyle = gold;
+    g.lineWidth = 3;
+    g.strokeRect(34, 34, W - 68, H - 68);
+    g.globalAlpha = 0.45;
+    g.lineWidth = 1.5;
+    g.strokeRect(50, 50, W - 100, H - 100);
+    g.globalAlpha = 1;
+    g.fillStyle = gold;
+    for (const [x, y] of [[34, 34], [W - 34, 34], [34, H - 34], [W - 34, H - 34]]) {
+      g.save();
+      g.translate(x, y);
+      g.rotate(Math.PI / 4);
+      g.fillRect(-9, -9, 18, 18);
+      g.restore();
+    }
+    g.textAlign = "center";
+    const write2 = (text, y, size, style, fill, max) => {
+      let s = size;
+      do {
+        g.font = `${style} ${s}px Georgia, "Times New Roman", serif`;
+        s -= 2;
+      } while (g.measureText(text).width > (max || 900) && s > 16);
+      g.fillStyle = fill;
+      g.fillText(text, W / 2, y);
+    };
+    write2("L O O K M I Z", 122, 28, "bold", gold);
+    write2(`Ma trace ${on(t.planet)}`, 184, 42, "italic", "#dce3ff");
+    g.shadowColor = "rgba(0,0,0,.6)";
+    g.shadowBlur = 18;
+    write2(t.name, 280, 98, "bold", gold);
+    g.shadowBlur = 0;
+    const px = 150;
+    const py = 285;
+    const size = 780;
+    g.drawImage(shot.image, px, py, size, size);
+    const sx = px + (shot.x * size) / 900;
+    const sy = py + (shot.y * size) / 900;
+    if (near) {
+      const cx = 826;
+      const cy = 906;
+      const r = 146;
+      const a = Math.atan2(sy - cy, sx - cx);
+      g.setLineDash([4, 9]);
+      g.strokeStyle = "#f4d58d";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(sx + Math.cos(a + Math.PI) * 34, sy + Math.sin(a + Math.PI) * 34);
+      g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      g.stroke();
+      g.setLineDash([]);
+      g.save();
+      g.beginPath();
+      g.arc(cx, cy, r, 0, 7);
+      g.clip();
+      g.fillStyle = "#101830";
+      g.fillRect(cx - r, cy - r, r * 2, r * 2);
+      g.drawImage(near, cx - r, cy - r, r * 2, r * 2);
+      g.shadowColor = "rgba(0,0,0,.7)";
+      g.shadowBlur = 16;
+      g.drawImage(footImage.image, cx - 28, cy - 56, 56, 112);
+      g.restore();
+      for (const [radius, wide, color] of [[r + 5, 8, "#060a1d"], [r, 5, "#f4d58d"], [r + 12, 1.5, "rgba(244,213,141,.6)"]]) {
+        g.strokeStyle = color;
+        g.lineWidth = wide;
+        g.beginPath();
+        g.arc(cx, cy, radius, 0, 7);
+        g.stroke();
+      }
+    }
+    for (const [radius, alpha] of [[32, 1], [46, 0.4]]) {
+      g.globalAlpha = alpha;
+      g.strokeStyle = "#fff2c4";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(sx, sy, radius, 0, 7);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    const date = new Date(t.at || Date.now()).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+    write2(where, 1112, 46, "normal", "#ffffff");
+    write2(`${degrees(t.lat, "N", "S")}  ·  ${degrees(t.lon, "E", "O")}  ·  ${date}`, 1158, 25, "normal", "#a9b4de");
+    if (message) write2(`« ${message} »`, 1220, 38, "italic", "#ffe9ad", 920);
+    write2("lookmiz.com", message ? 1278 : 1250, 28, "bold", gold);
+    return cv;
+  }
+  let card = null;
+  function renderCard() {
+    if (!card || !card.shot) return;
+    const job = card;
+    const cv = drawCard(job.t, job.shot, job.near, job.where, $("card-msg").value.trim());
+    $("card-img").src = cv.toDataURL("image/png");
+    $("card-wait").hidden = true;
+    job.file = null;
+    cv.toBlob((blob) => (job.file = new File([blob], "ma-trace-lookmiz.png", { type: "image/png" })), "image/png");
+  }
+  async function openCard(t) {
+    const job = (card = { t });
+    $("mine").hidden = true;
+    $("card").hidden = false;
+    $("card-img").removeAttribute("src");
+    $("card-wait").hidden = false;
+    $("card-msg").value = "";
+    if (current.id !== t.planet) choose(planetOf(t.planet));
+    for (let i = 0; i < 60 && !cache.has(t.planet); i++) await new Promise((ok) => setTimeout(ok, 250));
+    const [near, where] = await Promise.all([closeUp(t), placeName(t)]);
+    if (card !== job) return;
+    job.shot = snapshot(t);
+    job.near = near;
+    job.where = where;
+    renderCard();
+  }
+  function saveCard() {
+    if (!card || !card.file) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(card.file);
+    a.download = card.file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  }
+  $("card-share").addEventListener("click", () => {
+    if (!card || !card.file) return;
+    const t = card.t;
+    const link = `https://lookmiz.com/?voir=${t.planet}_${Math.round(t.lat * 1000)}_${Math.round(t.lon * 1000)}`;
+    if (navigator.canShare && navigator.canShare({ files: [card.file] })) navigator.share({ files: [card.file], text: `Ma trace ${on(t.planet)} : ${link}` }).catch(() => {});
+    else {
+      saveCard();
+      toast("La carte est enregistrée : tu peux l'envoyer à qui tu veux.", 5000);
+    }
+  });
+  $("card-save").addEventListener("click", saveCard);
+  $("card-close").addEventListener("click", () => {
+    card = null;
+    $("card").hidden = true;
+  });
+  let typing = 0;
+  $("card-msg").addEventListener("input", () => {
+    clearTimeout(typing);
+    typing = setTimeout(renderCard, 400);
   });
   $("night").addEventListener("click", () => {
     nightWanted = nightWanted ? 0 : 1;
@@ -974,15 +1322,21 @@ gl_FragColor=vec4(c,1.);}`;
     try {
       const state = await fetch(`${API}/api/state`, { cache: "no-store" }).then((r) => r.json());
       const changed = JSON.stringify(state.traces) !== JSON.stringify(paid) || JSON.stringify(state.pay) !== JSON.stringify(payLink);
-      paid = (state.traces || []).filter((t) => Number.isFinite(t.lat) && Number.isFinite(t.lon));
+      paid = (state.traces || []).filter(valid);
       payLink = state.pay || null;
-      if (waiting && paid.some((t) => t.ref === waiting.ref)) {
-        waiting = null;
+      const found = pending && paid.find((t) => t.ref === pending.ref);
+      if (found) {
+        const returned = pending.back;
+        bought.push({ ...pending, back: false, name: found.name, amount: found.amount });
+        pending = null;
         write("lookmiz_pending", null);
-        toast("C'est fait : ta trace est visible par tout le monde.", 7000);
+        if (returned) toast("C'est fait : ta trace est visible par tout le monde.", 7000);
       }
-      if (changed) {
+      bought = bought.filter((m) => paid.some((t) => t.ref === m.ref)); // retirées entre-temps
+      write("lookmiz_mine", bought);
+      if (changed || found) {
         sendText();
+        updateMine();
         if (mode === "browse") {
           buildTraces();
           buildLabels();
@@ -1060,21 +1414,29 @@ gl_FragColor=vec4(c,1.);}`;
   }
 
   window.addEventListener("resize", resize);
-  const back = new URLSearchParams(location.search).has("merci");
+  // retour de paiement (?merci) ou lien reçu en cadeau (?voir)
+  const params = new URLSearchParams(location.search);
+  const back = params.has("merci") && !!pending;
+  const seen = /^([a-z]+)_(-?\d+)_(-?\d+)$/.exec(params.get("voir") || "");
   if (back) {
-    waiting = read("lookmiz_pending", null);
-    history.replaceState(null, "", location.pathname);
+    pending.back = true;
+    write("lookmiz_pending", pending);
   }
-  choose((waiting && PLANETS.find((p) => p.id === waiting.planet)) || PLANETS[0]);
-  if (waiting) {
-    flyTo(waiting.lat, waiting.lon);
+  if (params.has("merci") || params.has("voir")) history.replaceState(null, "", location.pathname);
+  const target = back ? pending : seen && planetOf(seen[1]) ? { planet: seen[1], lat: Number(seen[2]) / 1000, lon: Number(seen[3]) / 1000 } : null;
+  choose((target && planetOf(target.planet)) || PLANETS[0]);
+  if (target) visit(target);
+  if (back) {
+    const bought0 = pending;
     toast("Merci ! Ta trace apparaît dans quelques instants.", 7000);
+    setTimeout(() => openCard(bought0), 900);
   }
   sendText();
+  updateMine();
   refreshServer();
   let polls = 0;
   const poll = setInterval(() => {
-    if (!waiting || ++polls > 20) return clearInterval(poll);
+    if (!pending || ++polls > 20) return clearInterval(poll);
     refreshServer();
   }, 4000);
   setInterval(() => document.visibilityState === "visible" && refreshServer(), 60000);
