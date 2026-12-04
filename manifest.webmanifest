@@ -1,0 +1,15 @@
+{
+  "name": "Ciel en direct",
+  "short_name": "Ciel",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#04060d",
+  "theme_color": "#04060d",
+  "icons": [
+    {
+      "src": "ciel/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -2,52 +2,104 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04060d">
+<title>Lookmiz — la Lune, les planètes et les étoiles en direct</title>
+<meta name="description" content="Regardez la Lune telle qu'elle est en ce moment, zoomez jusqu'aux traces des astronautes, suivez les planètes, les étoiles et le Soleil depuis votre téléphone.">
 <meta name="google-site-verification" content="tPkA79ZQCeMVM4kRewvgCNKZUg0uWoztpdDwAbVpFfc">
-<title>Lookmiz — Création de site vitrine à 150 €, paiement unique</title>
-<meta name="description" content="Lookmiz crée votre site vitrine pour 150 € en une seule fois. Boutique en ligne, réservation ou autre projet : sur devis.">
 <link rel="canonical" href="https://lookmiz.com/">
-<link rel="alternate" hreflang="fr" href="https://lookmiz.com/">
-<link rel="alternate" hreflang="en" href="https://lookmiz.com/en/">
-<link rel="alternate" hreflang="hy" href="https://lookmiz.com/hy/">
-<link rel="alternate" hreflang="ru" href="https://lookmiz.com/ru/">
-<link rel="alternate" hreflang="de" href="https://lookmiz.com/de/">
-<link rel="alternate" hreflang="x-default" href="https://lookmiz.com/en/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Lookmiz"><meta property="og:locale" content="fr_FR">
-<meta property="og:title" content="Lookmiz — Création de site vitrine à 150 €, paiement unique"><meta property="og:description" content="Lookmiz crée votre site vitrine pour 150 € en une seule fois. Boutique en ligne, réservation ou autre projet : sur devis."><meta property="og:url" content="https://lookmiz.com/">
-<meta name="theme-color" content="#070a16">
-<link rel="icon" href="/favicon.svg?v=mx7z9oz0" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Noto+Sans+Armenian:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/agence.css?v=mx7z9oz0">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"ProfessionalService","name":"Lookmiz","url":"https://lookmiz.com/","description":"Lookmiz crée votre site vitrine pour 150 € en une seule fois. Boutique en ligne, réservation ou autre projet : sur devis.","email":"babo.96@hotmail.fr","makesOffer":[{"@type":"Offer","name":"Site vitrine","price":150,"priceCurrency":"EUR","url":"https://buy.stripe.com/bJe14n8uI6ty3K42JS0sU02"}]}</script>
+<meta property="og:title" content="Lookmiz — la Lune, les planètes et les étoiles en direct"><meta property="og:description" content="Regardez la Lune telle qu'elle est en ce moment, zoomez jusqu'aux traces des astronautes, suivez les planètes, les étoiles et le Soleil depuis votre téléphone."><meta property="og:url" content="https://lookmiz.com/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Lookmiz","url":"https://lookmiz.com/","inLanguage":"fr","description":"Regardez la Lune telle qu'elle est en ce moment, zoomez jusqu'aux traces des astronautes, suivez les planètes, les étoiles et le Soleil depuis votre téléphone."}</script>
+<link rel="icon" href="ciel/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="ciel/css/style.css?v=5f88d28b">
 </head>
 <body>
-<header><div class="wrap bar"><a class="logo" href="/"><img class="mark" src="/favicon.svg?v=mx7z9oz0" alt="" width="40" height="40"><span>Look<b>miz</b></span></a><select class="lang" aria-label="Language" onchange="location.href=this.value"><option value="/" selected>Français</option><option value="/en/">English</option><option value="/hy/">Հայերեն</option><option value="/ru/">Русский</option><option value="/de/">Deutsch</option></select></div></header>
-<main class="wrap main">
-<div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-<section class="intro"><div class="crown" aria-hidden="true">✦</div><h1>Votre site web, simplement.</h1><p>Choisissez votre type de site. Un site vitrine coûte 150 €, une seule fois. Pour le reste, on vous envoie un devis.</p></section>
-<section><h2>1. Quel site voulez-vous ?</h2>
-<div class="choices"><button type="button" class="choice" data-index="0" data-name="Site vitrine" aria-pressed="false" style="--d:0"><i aria-hidden="true">♛</i><strong>Site vitrine</strong><span>Présenter votre activité : artisan, commerce, restaurant, portfolio… Réservation en ligne comprise.</span><b>150 €</b></button><button type="button" class="choice" data-index="1" data-name="Boutique en ligne" aria-pressed="false" style="--d:1"><i aria-hidden="true">◈</i><strong>Boutique en ligne</strong><span>Vendre vos produits sur Internet.</span><b>Sur devis</b></button><button type="button" class="choice" data-index="2" data-name="Autre projet" aria-pressed="false" style="--d:2"><i aria-hidden="true">✦</i><strong>Autre projet</strong><span>Une idée différente ou sur mesure.</span><b>Sur devis</b></button></div></section>
-<section id="order" hidden><h2>2. Votre commande</h2>
-<div class="panel" id="pay" hidden><h3>Pour 150 €, vous recevez :</h3>
-<ul><li>Jusqu'à 5 pages</li><li>Design à vos couleurs</li><li>Adapté au mobile</li><li>Formulaire de contact</li><li>Réservation en ligne</li><li>Réglages de base pour Google</li><li>Mise en ligne du site</li><li>1 série de retouches</li></ul>
-<p class="muted">Nom de domaine et services externes non inclus.</p>
-<p class="total"><span>Site vitrine</span><b>150 €</b></p>
-<a class="btn wide" href="https://buy.stripe.com/bJe14n8uI6ty3K42JS0sU02">Payer 150 € en ligne</a>
-<p class="muted center">Paiement sécurisé par Stripe, sans abonnement.<br>Après le paiement, nous vous écrivons par e-mail pour recevoir vos textes et photos.<br>En payant, vous acceptez les <a href="/legal/">conditions de vente</a>.</p></div>
-<form class="panel" id="form" hidden data-mail="babo.96@hotmail.fr" data-ok="Merci ! Votre demande est envoyée." data-fail="L'envoi a échoué. Écrivez-nous directement par e-mail :" data-sending="Envoi…" data-send="Envoyer ma demande" data-mailtext="Envoyer par e-mail">
-<h3>Demandez votre devis gratuit</h3>
-<input type="hidden" name="type" id="f-type"><input type="hidden" name="language" value="Français">
-<label>Votre nom<input name="name" required maxlength="80" autocomplete="name"></label>
-<label>Votre e-mail<input name="email" type="email" required maxlength="120" autocomplete="email"></label>
-<label>Téléphone (facultatif)<input name="phone" maxlength="30" autocomplete="tel"></label>
-<label>Expliquez votre besoin en quelques mots<textarea name="message" rows="4" required maxlength="2000"></textarea></label>
-<input type="text" name="_honey" class="honey" tabindex="-1" autocomplete="off" aria-hidden="true">
-<label class="check"><input type="checkbox" required> <span>J'accepte que ces informations soient utilisées pour répondre à ma demande. <a href="/legal/">Mentions légales et confidentialité</a></span></label>
-<button class="btn wide" type="submit">Envoyer ma demande</button><p id="status" role="status"></p></form></section>
+<header class="top">
+  <div class="brand"><img src="ciel/icon.svg" alt="" width="30" height="30"><span>Ciel en direct</span></div>
+  <button id="locate" type="button" title="Utiliser ma position"><span id="place">Paris</span><em>me localiser</em></button>
+</header>
+<p class="clock" id="clock"></p>
+
+<main>
+  <section class="tab" id="tab-moon">
+    <h1 id="moon-title">La Lune en ce moment</h1>
+    <div class="stage" id="moon-stage">
+      <canvas id="moon-canvas" aria-label="La Lune telle qu'elle apparaît maintenant"></canvas>
+      <div class="labels" id="moon-labels"></div>
+      <p class="loading" id="moon-loading">Chargement des photos de la Lune…</p>
+    </div>
+    <p class="hint" id="moon-hint">Pincez ou utilisez la molette pour zoomer</p>
+    <div class="controls">
+      <button type="button" id="moon-names" aria-pressed="true">Noms</button>
+      <button type="button" id="moon-orient">Vue : comme dans mon ciel</button>
+      <button type="button" id="moon-deep" class="primary">Zoom télescope</button>
+      <button type="button" id="moon-apollo" class="primary">Les traces des astronautes</button>
+    </div>
+    <div class="facts" id="moon-facts"></div>
+  </section>
+
+  <section class="tab" id="tab-sky" hidden>
+    <h1>Le ciel au-dessus de vous</h1>
+    <div class="stage square"><canvas id="sky-canvas" aria-label="Carte du ciel en direct"></canvas></div>
+    <p class="hint" id="sky-hint">Le centre de la carte est le point juste au-dessus de votre tête</p>
+    <div class="controls"><button type="button" id="sky-compass">Suivre la boussole</button><button type="button" id="sky-lines" aria-pressed="true">Constellations</button></div>
+    <ul class="list" id="sky-list"></ul>
+  </section>
+
+  <section class="tab" id="tab-planets" hidden>
+    <h1>Les planètes en ce moment</h1>
+    <div class="cards" id="planet-cards"></div>
+  </section>
+
+  <section class="tab" id="tab-sun" hidden>
+    <h1>Le Soleil presque en direct</h1>
+    <div class="stage square"><img id="sun-img" alt="Le Soleil photographié par le satellite SDO de la NASA"></div>
+    <div class="controls" id="sun-modes">
+      <button type="button" data-sun="HMIIC" class="on">Taches</button>
+      <button type="button" data-sun="0304">Éruptions</button>
+      <button type="button" data-sun="0193">Couronne</button>
+    </div>
+    <p class="note">Photo du satellite SDO de la NASA, renouvelée toutes les quelques minutes. Ne regardez jamais le Soleil directement avec les yeux ou un instrument.</p>
+  </section>
+  <p class="credit">Photos : NASA / GSFC / Arizona State University (Lune, sonde LRO), NASA (Mars : Viking, Mercure : MESSENGER, Soleil : satellite SDO). Positions calculées en direct avec Astronomy Engine. Étoiles : d3-celestial.<br><a href="legal/">Mentions légales et confidentialité</a></p>
 </main>
-<footer><div class="wrap foot"><a class="logo" href="/"><img class="mark" src="/favicon.svg?v=mx7z9oz0" alt="" width="40" height="40"><span>Look<b>miz</b></span></a><p>© 2026 Lookmiz. Tous droits réservés.</p><p><a href="/legal/">Mentions légales et confidentialité</a> · <a href="mailto:babo.96@hotmail.fr">babo.96@hotmail.fr</a></p></div></footer>
-<script src="/js/agence.js?v=mx7z9oz0" defer></script>
+
+<nav class="bottom" aria-label="Rubriques">
+  <button type="button" data-tab="moon" class="on"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>Lune</button>
+  <button type="button" data-tab="sky"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6zM18.5 16l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>Ciel</button>
+  <button type="button" data-tab="planets"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5"/><ellipse cx="12" cy="12" rx="10.5" ry="3.6" transform="rotate(-18 12 12)" class="line"/></svg>Planètes</button>
+  <button type="button" data-tab="sun"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path class="line" d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/></svg>Soleil</button>
+</nav>
+
+<div class="overlay" id="detail" hidden>
+  <div class="sheet">
+    <button type="button" class="close" data-close="detail" aria-label="Fermer">×</button>
+    <h2 id="d-title"></h2>
+    <p class="sub">Comme au télescope, en ce moment</p>
+    <div class="stage square" id="d-stage"><canvas id="d-canvas"></canvas><canvas id="d-globe" hidden></canvas></div>
+    <div class="facts" id="d-facts"></div>
+    <div class="controls"><button type="button" class="primary" id="d-explore" hidden>Explorer la surface</button></div>
+  </div>
+</div>
+
+<div class="overlay full" id="explorer" hidden>
+  <div class="ex-top"><strong id="ex-title"></strong><button type="button" class="close" data-close="explorer" aria-label="Fermer">×</button></div>
+  <div id="map"></div>
+  <p class="ex-note" id="ex-note" hidden></p>
+  <div class="chips" id="ex-places"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="ciel/js/astro.js?v=5f88d28b"></script>
+<script src="ciel/js/globe.js?v=5f88d28b"></script>
+<script src="ciel/js/maps.js?v=5f88d28b"></script>
+<script src="ciel/js/sky.js?v=5f88d28b"></script>
+<script src="ciel/js/planets.js?v=5f88d28b"></script>
+<script src="ciel/js/app.js?v=5f88d28b"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "cdd9ad7e2e6f44e39d21157ecadb644e"}'></script>
-</body></html>
+</body>
+</html>

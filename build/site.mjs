@@ -1,4 +1,9 @@
-// Génère le site Lookmiz (création de sites web, 5 langues) : node build/site.mjs
+// ANCIEN site de vente (création de sites web, 5 langues), remplacé le 2026-12-04 par « Ciel en direct ».
+// lookmiz.com se prépare maintenant avec C:\crs\ciel\publier-lookmiz.cjs. Ce script ne fait plus rien sans l'option --ancien.
+if (!process.argv.includes("--ancien")) {
+  console.log("Ancien site désactivé : lookmiz.com se prépare avec C:\\crs\\ciel\\publier-lookmiz.cjs. Rien n'a été modifié.");
+  process.exit(0);
+}
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
