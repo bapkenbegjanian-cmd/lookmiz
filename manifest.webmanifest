@@ -1,6 +1,6 @@
 {
-  "name": "Ciel en direct",
-  "short_name": "Ciel",
+  "name": "Lookmiz",
+  "short_name": "Lookmiz",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#04060d",

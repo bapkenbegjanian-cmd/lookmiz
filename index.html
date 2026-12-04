@@ -2,104 +2,65 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#04060d">
-<title>Lookmiz — la Lune, les planètes et les étoiles en direct</title>
-<meta name="description" content="Regardez la Lune telle qu'elle est en ce moment, zoomez jusqu'aux traces des astronautes, suivez les planètes, les étoiles et le Soleil depuis votre téléphone.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03040a">
+<title>Lookmiz — Laisse ta trace sur une planète</title>
+<meta name="description" content="Fais tourner la Terre, la Lune et les planètes en 3D, choisis un endroit et laisse ta trace.">
 <meta name="google-site-verification" content="tPkA79ZQCeMVM4kRewvgCNKZUg0uWoztpdDwAbVpFfc">
 <link rel="canonical" href="https://lookmiz.com/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Lookmiz"><meta property="og:locale" content="fr_FR">
-<meta property="og:title" content="Lookmiz — la Lune, les planètes et les étoiles en direct"><meta property="og:description" content="Regardez la Lune telle qu'elle est en ce moment, zoomez jusqu'aux traces des astronautes, suivez les planètes, les étoiles et le Soleil depuis votre téléphone."><meta property="og:url" content="https://lookmiz.com/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Lookmiz","url":"https://lookmiz.com/","inLanguage":"fr","description":"Regardez la Lune telle qu'elle est en ce moment, zoomez jusqu'aux traces des astronautes, suivez les planètes, les étoiles et le Soleil depuis votre téléphone."}</script>
+<meta property="og:title" content="Lookmiz — Laisse ta trace sur une planète"><meta property="og:description" content="Fais tourner la Terre, la Lune et les planètes en 3D, choisis un endroit et laisse ta trace."><meta property="og:url" content="https://lookmiz.com/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Lookmiz","url":"https://lookmiz.com/","inLanguage":"fr","description":"Fais tourner la Terre, la Lune et les planètes en 3D, choisis un endroit et laisse ta trace."}</script>
 <link rel="icon" href="ciel/icon.svg" type="image/svg+xml">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="ciel/css/style.css?v=5f88d28b">
+<link rel="stylesheet" href="monde/monde.css?v=bddb783a">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><img src="ciel/icon.svg" alt="" width="30" height="30"><span>Ciel en direct</span></div>
-  <button id="locate" type="button" title="Utiliser ma position"><span id="place">Paris</span><em>me localiser</em></button>
+<canvas id="space" aria-label="Planète en trois dimensions : faites glisser pour la faire tourner"></canvas>
+<div id="labels"></div>
+
+<header>
+  <h1 id="planet-name">La Terre</h1>
+  <p id="tip">Fais tourner avec le doigt. Écarte deux doigts pour zoomer.</p>
 </header>
-<p class="clock" id="clock"></p>
+<p id="loading">Chargement…</p>
 
-<main>
-  <section class="tab" id="tab-moon">
-    <h1 id="moon-title">La Lune en ce moment</h1>
-    <div class="stage" id="moon-stage">
-      <canvas id="moon-canvas" aria-label="La Lune telle qu'elle apparaît maintenant"></canvas>
-      <div class="labels" id="moon-labels"></div>
-      <p class="loading" id="moon-loading">Chargement des photos de la Lune…</p>
-    </div>
-    <p class="hint" id="moon-hint">Pincez ou utilisez la molette pour zoomer</p>
-    <div class="controls">
-      <button type="button" id="moon-names" aria-pressed="true">Noms</button>
-      <button type="button" id="moon-orient">Vue : comme dans mon ciel</button>
-      <button type="button" id="moon-deep" class="primary">Zoom télescope</button>
-      <button type="button" id="moon-apollo" class="primary">Les traces des astronautes</button>
-    </div>
-    <div class="facts" id="moon-facts"></div>
-  </section>
+<footer id="dock">
+  <div id="planets" role="tablist" aria-label="Choisir une planète"></div>
+  <button type="button" id="leave" class="gold">Laisser ma trace</button>
+  <p class="links"><a href="direct/" id="sky-link">Voir le ciel en direct</a><button type="button" id="about">Crédits</button><a href="legal/">Mentions légales</a></p>
+</footer>
 
-  <section class="tab" id="tab-sky" hidden>
-    <h1>Le ciel au-dessus de vous</h1>
-    <div class="stage square"><canvas id="sky-canvas" aria-label="Carte du ciel en direct"></canvas></div>
-    <p class="hint" id="sky-hint">Le centre de la carte est le point juste au-dessus de votre tête</p>
-    <div class="controls"><button type="button" id="sky-compass">Suivre la boussole</button><button type="button" id="sky-lines" aria-pressed="true">Constellations</button></div>
-    <ul class="list" id="sky-list"></ul>
-  </section>
+<section id="pick" hidden>
+  <p>Touche la planète à l'endroit où tu veux ta trace.</p>
+  <button type="button" id="pick-cancel">Annuler</button>
+</section>
 
-  <section class="tab" id="tab-planets" hidden>
-    <h1>Les planètes en ce moment</h1>
-    <div class="cards" id="planet-cards"></div>
-  </section>
-
-  <section class="tab" id="tab-sun" hidden>
-    <h1>Le Soleil presque en direct</h1>
-    <div class="stage square"><img id="sun-img" alt="Le Soleil photographié par le satellite SDO de la NASA"></div>
-    <div class="controls" id="sun-modes">
-      <button type="button" data-sun="HMIIC" class="on">Taches</button>
-      <button type="button" data-sun="0304">Éruptions</button>
-      <button type="button" data-sun="0193">Couronne</button>
-    </div>
-    <p class="note">Photo du satellite SDO de la NASA, renouvelée toutes les quelques minutes. Ne regardez jamais le Soleil directement avec les yeux ou un instrument.</p>
-  </section>
-  <p class="credit">Photos : NASA / GSFC / Arizona State University (Lune, sonde LRO), NASA (Mars : Viking, Mercure : MESSENGER, Soleil : satellite SDO). Positions calculées en direct avec Astronomy Engine. Étoiles : d3-celestial.<br><a href="legal/">Mentions légales et confidentialité</a></p>
-</main>
-
-<nav class="bottom" aria-label="Rubriques">
-  <button type="button" data-tab="moon" class="on"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>Lune</button>
-  <button type="button" data-tab="sky"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6zM18.5 16l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>Ciel</button>
-  <button type="button" data-tab="planets"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5"/><ellipse cx="12" cy="12" rx="10.5" ry="3.6" transform="rotate(-18 12 12)" class="line"/></svg>Planètes</button>
-  <button type="button" data-tab="sun"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path class="line" d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/></svg>Soleil</button>
-</nav>
-
-<div class="overlay" id="detail" hidden>
-  <div class="sheet">
-    <button type="button" class="close" data-close="detail" aria-label="Fermer">×</button>
-    <h2 id="d-title"></h2>
-    <p class="sub">Comme au télescope, en ce moment</p>
-    <div class="stage square" id="d-stage"><canvas id="d-canvas"></canvas><canvas id="d-globe" hidden></canvas></div>
-    <div class="facts" id="d-facts"></div>
-    <div class="controls"><button type="button" class="primary" id="d-explore" hidden>Explorer la surface</button></div>
+<form id="sheet" hidden>
+  <div class="sheet-top"><strong id="where"></strong><button type="button" id="close" aria-label="Fermer">×</button></div>
+  <label for="who">Ton nom</label>
+  <input id="who" maxlength="24" placeholder="Ex. : Sarah" autocomplete="off" required>
+  <label>Combien veux-tu donner ? Plus tu donnes, plus ta trace est grande.</label>
+  <div id="amounts">
+    <button type="button" data-eur="1">1 €</button>
+    <button type="button" data-eur="5" class="on">5 €</button>
+    <button type="button" data-eur="20">20 €</button>
+    <button type="button" data-eur="50">50 €</button>
+    <input id="other" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="Autre" aria-label="Autre montant en euros">
   </div>
+  <button type="submit" class="gold" id="send">Valider ma trace · 5 €</button>
+  <p class="small" id="pay-note">Essai : le paiement n'est pas encore branché, rien ne sera débité.</p>
+  <p class="small">La trace est symbolique : elle existe sur ce site et ne donne aucun droit sur la planète.</p>
+</form>
+
+<div id="toast" role="status" hidden></div>
+
+<div id="credits" hidden>
+  <p>Photos : NASA / GSFC / Arizona State University (Lune), NASA (Mars, Mercure, Terre « Blue Marble »). Vénus, Jupiter, Saturne, Uranus, Neptune : Solar System Scope (CC BY 4.0). Pays : Natural Earth. Affichage : three.js.</p>
+  <button type="button" id="credits-close">Fermer</button>
 </div>
 
-<div class="overlay full" id="explorer" hidden>
-  <div class="ex-top"><strong id="ex-title"></strong><button type="button" class="close" data-close="explorer" aria-label="Fermer">×</button></div>
-  <div id="map"></div>
-  <p class="ex-note" id="ex-note" hidden></p>
-  <div class="chips" id="ex-places"></div>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="ciel/js/astro.js?v=5f88d28b"></script>
-<script src="ciel/js/globe.js?v=5f88d28b"></script>
-<script src="ciel/js/maps.js?v=5f88d28b"></script>
-<script src="ciel/js/sky.js?v=5f88d28b"></script>
-<script src="ciel/js/planets.js?v=5f88d28b"></script>
-<script src="ciel/js/app.js?v=5f88d28b"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="monde/monde.js?v=bddb783a"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "cdd9ad7e2e6f44e39d21157ecadb644e"}'></script>
 </body>
 </html>
