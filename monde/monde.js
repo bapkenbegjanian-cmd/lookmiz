@@ -1,4 +1,4 @@
-// Planètes entières en 3D, qu'on fait tourner comme un globe, et sur lesquelles on laisse sa trace.
+// Planètes entières en 3D : on les tourne, on zoome jusqu'aux détails, et on y laisse sa trace.
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -9,14 +9,16 @@
   const T = window.THREE;
   const D2R = Math.PI / 180;
 
-  // Adresse du paiement : vide tant que le paiement n'est pas branché (les traces restent alors un aperçu sur l'appareil)
-  const PAY_URL = "";
+  // Serveur des traces et du paiement (vide = mode essai, rien n'est débité)
+  const API = "https://lookmiz-traces-82564579505.europe-west1.run.app";
 
-  /* ---------- images des planètes ---------- */
+  /* ================= sources d'images ================= */
   const TREK = "https://trek.nasa.gov/tiles";
   const WIKI = "https://upload.wikimedia.org/wikipedia/commons";
   const EARTH = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=BlueMarble_ShadedRelief_Bathymetry&CRS=EPSG:4326&BBOX=-90,-180,90,180&FORMAT=image/jpeg";
-  const COUNTRIES = "https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_admin_0_countries.geojson";
+  const SENTINEL = "https://tiles.maps.eox.at/wms?service=WMS&request=GetMap&version=1.1.1&layers=s2cloudless&styles=&srs=EPSG:4326&width=256&height=256&format=image/jpeg";
+  const GLOBE_PKG = "https://cdn.jsdelivr.net/npm/three-globe@2.31.0/example/img";
+  const NE = "https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson";
 
   const loadImage = (src) =>
     new Promise((ok) => {
@@ -32,7 +34,7 @@
     c.height = h;
     return c;
   }
-  async function tiles(path, level) {
+  async function mosaic(path, level, ext) {
     const cols = 2 ** (level + 1);
     const rows = 2 ** level;
     const cv = canvas(cols * 256, rows * 256);
@@ -44,7 +46,7 @@
       Array.from({ length: 8 }, async () => {
         while (queue.length) {
           const [x, y] = queue.shift();
-          const img = await loadImage(`${TREK}/${path}/1.0.0/default/default028mm/${level}/${y}/${x}.jpg`);
+          const img = await loadImage(`${TREK}/${path}/1.0.0/default/default028mm/${level}/${y}/${x}.${ext || "jpg"}`);
           if (img) g.drawImage(img, x * 256, y * 256, 256, 256);
           else missing++;
         }
@@ -52,7 +54,6 @@
     );
     return missing > (cols * rows) / 4 ? null : cv;
   }
-  // image de secours (bandes de couleur) si une photo ne répond pas
   function bands(colors) {
     const cv = canvas(1024, 512);
     const g = cv.getContext("2d");
@@ -62,65 +63,102 @@
     g.fillRect(0, 0, 1024, 512);
     return cv;
   }
-  const rocky = (path) => ({
-    first: () => tiles(path, 2),
-    better: () => tiles(path, 3),
+  const rocky = (path, max, dem, bump) => ({
+    first: () => mosaic(path, 2),
+    better: () => mosaic(path, 3),
+    tiles: { max, url: (l, x, y) => `${TREK}/${path}/1.0.0/default/default028mm/${l}/${y}/${x}.jpg` },
+    height: () => mosaic(dem, 2, "png"),
+    bump,
   });
   const photo = (file) => ({ first: () => loadImage(`${WIKI}/${file}`) });
 
   const PLANETS = [
-    { id: "terre", name: "La Terre", short: "Terre", dot: ["#9fd4ff", "#1f5fae"], atmo: [0.35, 0.65, 1.0, 0.95], view: [30, 12], fallback: ["#e8f4ff", "#2d6fb5", "#e8f4ff"], earth: true },
-    { id: "lune", name: "La Lune", short: "Lune", dot: ["#ffffff", "#8d919c"], view: [5, 0], fallback: ["#999", "#777"],
-      ...rocky("Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02"), gain: 1.3,
-      places: [["Tycho", -43.3, -11.4], ["Copernic", 9.6, -20.1], ["Mer de la Tranquillité", 8.5, 31.4], ["Mer des Pluies", 32.8, -15.6], ["Océan des Tempêtes", 18.4, -57.4], ["Apollo 11", 0.67, 23.47], ["Mer des Crises", 17, 59.1], ["Platon", 51.6, -9.4]] },
-    { id: "mars", name: "Mars", short: "Mars", dot: ["#ffb08a", "#a8431f"], atmo: [1.0, 0.55, 0.35, 0.45], view: [-5, -70], fallback: ["#d99", "#a52"], gain: 1.12,
-      ...rocky("Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m"),
-      places: [["Olympus Mons", 18.7, -133.8], ["Valles Marineris", -13.9, -59.2], ["Robot Curiosity", -5.4, 137.4], ["Robot Perseverance", 18.4, 77.5], ["Bassin Hellas", -42.4, 70.5]] },
-    { id: "mercure", name: "Mercure", short: "Mercure", dot: ["#e6ded4", "#77706a"], view: [10, 30], fallback: ["#aaa", "#777"], gain: 1.2,
-      ...rocky("Mercury/EQ/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m"),
-      places: [["Bassin Caloris", 31.5, 162.7], ["Kuiper", -11.3, -31.2], ["Hokusai", 57.8, 16.8]] },
-    { id: "venus", name: "Vénus", short: "Vénus", dot: ["#fff0c4", "#c69a52"], atmo: [1.0, 0.85, 0.5, 0.8], view: [5, 0], fallback: ["#e8cf9a", "#f3e3b8", "#d9b878"],
-      ...photo("6/63/Solarsystemscope_texture_2k_venus_atmosphere.jpg") },
-    { id: "jupiter", name: "Jupiter", short: "Jupiter", dot: ["#f6e2c2", "#a8754f"], atmo: [0.95, 0.8, 0.6, 0.4], view: [4, 0], fallback: ["#b98", "#eed", "#a76", "#eed", "#b98", "#eed", "#987"],
-      ...photo("b/be/Solarsystemscope_texture_2k_jupiter.jpg") },
-    { id: "saturne", name: "Saturne", short: "Saturne", dot: ["#f6e8b8", "#a98f55"], atmo: [0.95, 0.85, 0.6, 0.35], view: [24, 0], fallback: ["#bda", "#eddcaa", "#c9ae78", "#eddcaa"], ring: true,
-      ...photo("e/ea/Solarsystemscope_texture_2k_saturn.jpg") },
-    { id: "uranus", name: "Uranus", short: "Uranus", dot: ["#e2fdfd", "#58adb5"], atmo: [0.55, 0.95, 0.95, 0.6], view: [10, 0], fallback: ["#bee", "#8cd"],
-      ...photo("9/95/Solarsystemscope_texture_2k_uranus.jpg") },
-    { id: "neptune", name: "Neptune", short: "Neptune", dot: ["#c4d8ff", "#2e50b4"], atmo: [0.4, 0.55, 1.0, 0.7], view: [10, 0], fallback: ["#68c", "#35a"],
-      ...photo("1/1e/Solarsystemscope_texture_2k_neptune.jpg") },
+    {
+      id: "terre", name: "La Terre", short: "Terre", dot: ["#9fd4ff", "#1f5fae"], atmo: [0.35, 0.65, 1.0, 0.9], view: [30, 12], minAlt: 0.0022, earth: true, bump: 0.01,
+      fallback: ["#e8f4ff", "#2d6fb5", "#e8f4ff"],
+      tiles: {
+        max: 13,
+        url: (l, x, y) => {
+          const s = 180 / 2 ** l;
+          return `${SENTINEL}&bbox=${-180 + x * s},${90 - (y + 1) * s},${-180 + (x + 1) * s},${90 - y * s}`;
+        },
+      },
+      height: () => loadImage(`${GLOBE_PKG}/earth-topology.png`),
+    },
+    {
+      id: "lune", name: "La Lune", short: "Lune", dot: ["#ffffff", "#8d919c"], view: [5, 0], minAlt: 0.05, gain: 1.28, fallback: ["#999", "#777"],
+      ...rocky("Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02", 8, "Moon/EQ/LRO_LOLA_DEM_Global_128ppd_v04", 0.05),
+      places: [["Tycho", -43.3, -11.4], ["Copernic", 9.6, -20.1], ["Mer de la Tranquillité", 8.5, 31.4], ["Mer des Pluies", 32.8, -15.6], ["Océan des Tempêtes", 18.4, -57.4], ["Apollo 11", 0.67, 23.47], ["Mer des Crises", 17, 59.1], ["Platon", 51.6, -9.4], ["Clavius", -58.4, -14.4], ["Aristarque", 23.7, -47.4], ["Mer de la Sérénité", 28, 17.5], ["Pôle Sud", -89, 0], ["Apollo 17", 20.2, 30.8], ["Face cachée : Tsiolkovski", -20.4, 129.1]],
+    },
+    {
+      id: "mars", name: "Mars", short: "Mars", dot: ["#ffb08a", "#a8431f"], atmo: [1.0, 0.55, 0.35, 0.42], view: [-5, -70], minAlt: 0.06, gain: 1.12, fallback: ["#d99", "#a52"],
+      ...rocky("Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m", 7, "Mars/EQ/mola128_mola64_merge_90Nto90S_SimpleC_clon0", 0.04),
+      places: [["Olympus Mons", 18.7, -133.8], ["Valles Marineris", -13.9, -59.2], ["Robot Curiosity", -5.4, 137.4], ["Robot Perseverance", 18.4, 77.5], ["Bassin Hellas", -42.4, 70.5], ["Tharsis", 1, -112], ["Syrtis Major", 8.4, 69.5], ["Pôle Nord", 87, 0], ["Elysium Mons", 25, 147.2]],
+    },
+    {
+      id: "mercure", name: "Mercure", short: "Mercure", dot: ["#e6ded4", "#77706a"], view: [10, 30], minAlt: 0.06, gain: 1.18, fallback: ["#aaa", "#777"],
+      ...rocky("Mercury/EQ/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m", 7, "Mercury/EQ/Mercury_Messenger_USGS_DEM_Global_665m_v2", 0.03),
+      places: [["Bassin Caloris", 31.5, 162.7], ["Kuiper", -11.3, -31.2], ["Hokusai", 57.8, 16.8], ["Rachmaninoff", 27.6, 57.6], ["Beethoven", -20.8, -123.6]],
+    },
+    {
+      id: "venus", name: "Vénus", short: "Vénus", dot: ["#fff6dc", "#cdb27c"], atmo: [1.0, 0.9, 0.66, 0.7], view: [5, 0], minAlt: 0.55, fallback: ["#e8cf9a", "#f3e3b8", "#d9b878"],
+      tint: [0.9, 0.845, 0.71, 0.66], tintMid: 0.66, // à l'œil, Vénus est presque unie, d'un blanc jaunâtre
+      ...photo("6/63/Solarsystemscope_texture_2k_venus_atmosphere.jpg"),
+    },
+    {
+      id: "jupiter", name: "Jupiter", short: "Jupiter", dot: ["#f6e2c2", "#a8754f"], atmo: [0.95, 0.8, 0.6, 0.36], view: [4, 0], minAlt: 0.35, fallback: ["#b98", "#eed", "#a76", "#eed", "#b98", "#eed", "#987"],
+      ...photo("b/be/Solarsystemscope_texture_2k_jupiter.jpg"),
+    },
+    {
+      id: "saturne", name: "Saturne", short: "Saturne", dot: ["#f6e8b8", "#a98f55"], atmo: [0.95, 0.85, 0.6, 0.32], view: [22, 0], minAlt: 0.6, ring: true, fallback: ["#bda", "#eddcaa", "#c9ae78", "#eddcaa"],
+      ...photo("e/ea/Solarsystemscope_texture_2k_saturn.jpg"),
+    },
+    {
+      id: "uranus", name: "Uranus", short: "Uranus", dot: ["#e2fdfd", "#68b4bb"], atmo: [0.6, 0.95, 0.95, 0.5], view: [10, 0], minAlt: 0.4, fallback: ["#bee", "#8cd"],
+      ...photo("9/95/Solarsystemscope_texture_2k_uranus.jpg"),
+    },
+    {
+      id: "neptune", name: "Neptune", short: "Neptune", dot: ["#dbf0f8", "#5f93bd"], atmo: [0.55, 0.78, 1.0, 0.55], view: [10, 0], minAlt: 0.4, fallback: ["#8bd", "#69b"],
+      tint: [0.55, 0.74, 0.85, 0.74], tintMid: 0.36, // la vraie couleur est un bleu pâle, proche d'Uranus
+      ...photo("1/1e/Solarsystemscope_texture_2k_neptune.jpg"),
+    },
   ];
 
-  /* ---------- la Terre et ses pays ---------- */
+  /* ================= la Terre : pays et villes ================= */
   let countries = null;
-  async function loadCountries() {
-    if (countries) return countries;
-    try {
-      const json = await fetch(COUNTRIES).then((r) => r.json());
-      countries = json.features.map((f) => ({
-        name: f.properties.NAME_FR || f.properties.NAME,
-        lat: f.properties.LABEL_Y,
-        lon: f.properties.LABEL_X,
-        rank: f.properties.LABELRANK,
-        polys: f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates,
+  let countryJob = null;
+  const loadCountries = () =>
+    countryJob ||
+    (countryJob = fetch(`${NE}/ne_50m_admin_0_countries.geojson`)
+      .then((r) => r.json())
+      .then((json) => {
+        countries = json.features.map((f) => ({
+          name: f.properties.NAME_FR || f.properties.NAME,
+          lat: f.properties.LABEL_Y,
+          lon: f.properties.LABEL_X,
+          rank: f.properties.LABELRANK,
+          polys: f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates,
+        }));
+        return countries;
+      })
+      .catch(() => {
+        countryJob = null;
+        return null;
       }));
-    } catch (e) {
-      countries = null;
-    }
-    return countries;
-  }
-  function drawBorders(cv, list) {
-    const g = cv.getContext("2d");
-    g.strokeStyle = "rgba(255,255,255,.62)";
-    g.lineWidth = cv.width / 3000;
-    g.lineJoin = "round";
-    for (const c of list) {
-      for (const poly of c.polys) {
-        g.beginPath();
-        for (const ring of poly) ring.forEach(([lon, lat], i) => g[i ? "lineTo" : "moveTo"](((lon + 180) / 360) * cv.width, ((90 - lat) / 180) * cv.height));
-        g.stroke();
-      }
-    }
+  const cityJobs = {};
+  function loadCities(which) {
+    return (
+      cityJobs[which] ||
+      (cityJobs[which] = fetch(`${NE}/${which === 50 ? "ne_50m_populated_places" : "ne_10m_populated_places_simple"}.geojson`)
+        .then((r) => r.json())
+        .then((json) =>
+          json.features.map((f) => {
+            const p = f.properties;
+            return { name: p.NAME_FR || p.name || p.NAME, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], rank: p.SCALERANK ?? p.scalerank };
+          })
+        )
+        .catch(() => []))
+    );
   }
   function countryAt(lat, lon) {
     const inside = (ring) => {
@@ -136,7 +174,7 @@
     return c ? c.name : null;
   }
 
-  /* ---------- scène 3D ---------- */
+  /* ================= scène 3D ================= */
   const view = $("space");
   let renderer;
   try {
@@ -148,10 +186,11 @@
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(35, 1, 0.01, 400);
   const maxSize = renderer.capabilities.maxTextureSize;
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const SUN = new T.Vector3(-0.55, 0.38, 0.74).normalize(); // lumière venant de face et d'un côté : la planète reste entière
 
-  // étoiles
   {
-    const n = 1400;
+    const n = 1500;
     const pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const v = new T.Vector3().randomDirection().multiplyScalar(150);
@@ -165,25 +204,87 @@
 
   const globe = new T.Group();
   scene.add(globe);
-  const VERT = "varying vec2 vUv;varying vec3 vN;varying vec3 vP;void main(){vUv=uv;vN=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);vP=p.xyz;gl_Position=projectionMatrix*p;}";
-  const surface = new T.ShaderMaterial({
-    uniforms: { map: { value: null }, gain: { value: 1 }, atmo: { value: new T.Vector4(0, 0, 0, 0) } },
-    vertexShader: VERT,
-    // éclairage doux venant de face : la planète reste entière, sans moitié noire, tout en gardant son volume
-    fragmentShader: `uniform sampler2D map;uniform float gain;uniform vec4 atmo;varying vec2 vUv;varying vec3 vN;varying vec3 vP;
-void main(){vec3 n=normalize(vN);float facing=max(dot(n,normalize(-vP)),0.);
-float sun=max(dot(n,normalize(vec3(-.5,.38,.78))),0.);
-vec3 c=texture2D(map,vUv).rgb*gain*(.36+.8*sun)*(.62+.38*sqrt(facing));
-c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
-  });
-  const ball = new T.Mesh(new T.SphereGeometry(1, 128, 96), surface);
+
+  function texture(source, opts = {}) {
+    let img = source;
+    if ((img.width || 0) > maxSize) {
+      const small = canvas(maxSize, maxSize / 2);
+      small.getContext("2d").drawImage(img, 0, 0, small.width, small.height);
+      img = small;
+    }
+    const t = new T.Texture(img);
+    if (opts.data) {
+      t.generateMipmaps = false;
+      t.minFilter = T.LinearFilter;
+    } else t.anisotropy = Math.min(8, maxAniso);
+    if (!opts.clamp) t.wrapS = T.RepeatWrapping;
+    t.needsUpdate = true;
+    return t;
+  }
+  const flat = (color) => {
+    const cv = canvas(4, 2);
+    const g = cv.getContext("2d");
+    g.fillStyle = color;
+    g.fillRect(0, 0, 4, 2);
+    return texture(cv, { data: true });
+  };
+
+  const shared = {
+    heightMap: { value: flat("#000") },
+    nightMap: { value: flat("#000") },
+    ringMap: { value: flat("rgba(0,0,0,0)") },
+    hasHeight: { value: 0 },
+    hasRing: { value: 0 },
+    bump: { value: 0 },
+    gain: { value: 1 },
+    night: { value: 0 },
+    atmo: { value: new T.Vector4() },
+    tint: { value: new T.Vector4() },
+    tintMid: { value: 0.5 },
+    sunView: { value: SUN },
+    sunLocal: { value: new T.Vector3().copy(SUN) },
+    baseMap: { value: flat("#000") },
+    waterMap: { value: flat("#000") },
+  };
+
+  const VERT = `varying vec2 vUv;varying vec3 vN;varying vec3 vP;varying vec3 vO;varying vec3 vE;varying vec3 vNo;
+void main(){vUv=uv;vO=position;vec3 n=normalize(position);vec3 e=cross(vec3(0.,1.,0.),n);if(length(e)<1e-4)e=vec3(1.,0.,0.);e=normalize(e);
+vN=normalize(normalMatrix*n);vE=normalMatrix*e;vNo=normalMatrix*cross(n,e);vec4 p=modelViewMatrix*vec4(position,1.);vP=p.xyz;gl_Position=projectionMatrix*p;}`;
+  const FRAG = `uniform sampler2D map,heightMap,nightMap,ringMap,baseMap,waterMap;uniform float hasHeight,hasRing,bump,gain,night,tintMid,seaFix;uniform vec4 atmo,tint,frame;uniform vec3 sunView,sunLocal;
+varying vec2 vUv;varying vec3 vN;varying vec3 vP;varying vec3 vO;varying vec3 vE;varying vec3 vNo;
+void main(){
+vec3 n=normalize(vN);float facing=max(dot(n,normalize(-vP)),0.);vec3 o=normalize(vO);
+vec2 g=vec2(atan(-o.z,o.x)/6.2831853+.5,asin(clamp(o.y,-1.,1.))/3.14159265+.5);
+vec3 col=texture2D(map,vUv).rgb;
+if(seaFix>.5){vec2 w=frame.xy+vUv*frame.zw;float blue=smoothstep(0.,.025,col.b-col.r)*(1.-smoothstep(.36,.48,max(col.r,max(col.g,col.b))));col=mix(col,texture2D(baseMap,w).rgb,blue*smoothstep(.35,.8,texture2D(waterMap,w).r));}
+if(tint.a>0.){float lum=dot(col,vec3(.3,.59,.11));col=mix(col,tint.rgb*(1.+(lum-tintMid)*.75),tint.a);}
+float relief=1.;
+if(hasHeight>.5){vec2 d=vec2(1./2048.,1./1024.);
+float hl=texture2D(heightMap,g-vec2(d.x,0.)).r,hr=texture2D(heightMap,g+vec2(d.x,0.)).r,hd=texture2D(heightMap,g-vec2(0.,d.y)).r,hu=texture2D(heightMap,g+vec2(0.,d.y)).r;
+float cl=max(sqrt(1.-o.y*o.y),.25);
+vec2 s=vec2((hr-hl)/(2.*d.x)/(6.2831853*cl),(hu-hd)/(2.*d.y)/3.14159265)*bump;
+vec3 bn=normalize(n-s.x*normalize(vE)-s.y*normalize(vNo));
+relief=clamp(1.+1.8*(dot(bn,sunView)-dot(n,sunView)),.38,1.7);}
+float sun=max(dot(n,sunView),0.);
+vec3 c=col*gain*(.36+.8*sun)*(.62+.38*sqrt(facing))*relief;
+if(hasRing>.5&&abs(sunLocal.y)>.001){float t=-o.y/sunLocal.y;if(t>0.){vec3 q=o+t*sunLocal;float r=length(q.xz);if(r>1.239&&r<2.33){c*=1.-.62*texture2D(ringMap,vec2((r-1.239)/1.091,.5)).a;}}}
+if(night>.001){vec3 lights=texture2D(nightMap,g).rgb;vec3 dark=col*.075+pow(lights,vec3(1.2))*1.75;c=mix(c,dark,night);}
+c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a*(1.-.72*night);
+gl_FragColor=vec4(c,1.);}`;
+  const surfaceMaterial = (map, extra, patch) =>
+    new T.ShaderMaterial({ uniforms: { ...shared, map: { value: map }, seaFix: { value: patch && patch.sea ? 1 : 0 }, frame: { value: (patch && patch.frame) || new T.Vector4() } }, vertexShader: VERT, fragmentShader: FRAG, ...extra });
+
+  const blank = texture(bands(["#26314f", "#141b30"]));
+  const surface = surfaceMaterial(blank);
+  const ball = new T.Mesh(new T.SphereGeometry(1, 160, 120), surface);
   globe.add(ball);
+
   const halo = new T.Mesh(
     new T.SphereGeometry(1.13, 96, 64),
     new T.ShaderMaterial({
-      uniforms: { atmo: surface.uniforms.atmo },
+      uniforms: { atmo: shared.atmo, night: shared.night },
       vertexShader: VERT,
-      fragmentShader: "uniform vec4 atmo;varying vec3 vN;varying vec3 vP;void main(){float d=abs(dot(normalize(vN),normalize(-vP)));float a=pow(clamp(d/0.47,0.,1.),2.2)*atmo.a;gl_FragColor=vec4(atmo.rgb*a,a);}",
+      fragmentShader: "uniform vec4 atmo;uniform float night;varying vec3 vN;varying vec3 vP;void main(){float d=abs(dot(normalize(vN),normalize(-vP)));float a=pow(clamp(d/.47,0.,1.),2.2)*atmo.a*(1.-.6*night);gl_FragColor=vec4(atmo.rgb*a,a);}",
       side: T.BackSide,
       blending: T.AdditiveBlending,
       transparent: true,
@@ -192,82 +293,293 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
   );
   scene.add(halo);
 
-  // anneaux de Saturne
-  const ring = (() => {
-    const cv = canvas(1024, 4);
+  /* nuages de la Terre */
+  const cloudMat = new T.ShaderMaterial({
+    uniforms: { map: { value: flat("#000") }, opacity: { value: 0 }, night: shared.night, sunView: shared.sunView },
+    vertexShader: VERT,
+    fragmentShader: "uniform sampler2D map;uniform float opacity,night;uniform vec3 sunView;varying vec2 vUv;varying vec3 vN;void main(){float a=texture2D(map,vUv).r;float s=max(dot(normalize(vN),sunView),0.);gl_FragColor=vec4(vec3(.5+.62*s)*(1.-.88*night),a*opacity*(1.-.55*night));}",
+    transparent: true,
+    depthWrite: false,
+  });
+  const clouds = new T.Mesh(new T.SphereGeometry(1.007, 128, 96), cloudMat);
+  clouds.renderOrder = 30;
+  globe.add(clouds);
+
+  /* frontières : des traits nets à tous les niveaux de zoom */
+  const borders = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }));
+  borders.renderOrder = 20;
+  globe.add(borders);
+  const vec = (lat, lon, r = 1) => new T.Vector3(Math.cos(lat * D2R) * Math.cos(lon * D2R), Math.sin(lat * D2R), -Math.cos(lat * D2R) * Math.sin(lon * D2R)).multiplyScalar(r);
+  loadCountries().then((list) => {
+    if (!list) return;
+    const pts = [];
+    for (const c of list)
+      for (const poly of c.polys)
+        for (const ring of poly)
+          for (let i = 1; i < ring.length; i++) {
+            const [a, b] = [ring[i - 1], ring[i]];
+            if (Math.abs(a[0]) > 179.9 && Math.abs(b[0]) > 179.9) continue;
+            const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.8));
+            for (let s = 0; s < steps; s++) {
+              for (const k of [s / steps, (s + 1) / steps]) {
+                const v = vec(a[1] + (b[1] - a[1]) * k, a[0] + (b[0] - a[0]) * k, 1.00004);
+                pts.push(v.x, v.y, v.z);
+              }
+            }
+          }
+    borders.geometry.setAttribute("position", new T.Float32BufferAttribute(pts, 3));
+    borders.geometry.computeBoundingSphere();
+  });
+
+  /* anneaux de Saturne, avec leurs vraies proportions et l'ombre de la planète */
+  const ringCanvas = (() => {
+    const cv = canvas(2048, 4);
     const g = cv.getContext("2d");
-    for (let x = 0; x < 1024; x++) {
-      const k = x / 1023;
-      let a = k < 0.22 ? 0.18 + k : k < 0.62 ? 0.92 : k < 0.68 ? 0.06 : k < 0.93 ? 0.7 : k < 0.95 ? 0.15 : 0.55;
-      a *= 0.82 + 0.18 * Math.sin(k * 190) * Math.sin(k * 67);
-      const l = 62 + 14 * Math.sin(k * 31);
-      g.fillStyle = `hsla(40,38%,${l}%,${Math.max(0, Math.min(1, a))})`;
+    const noise = (i) => {
+      const x = Math.sin(i * 127.1) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    for (let x = 0; x < 2048; x++) {
+      const r = 1.239 + (1.091 * x) / 2047; // en rayons de Saturne
+      let a = 0;
+      let c = [0, 0, 0];
+      if (r < 1.527) [a, c] = [0.1 + 0.12 * noise(x >> 3) + (r - 1.239) * 0.2, [128, 112, 96]];
+      else if (r < 1.74) [a, c] = [0.62 + 0.25 * noise(x >> 2), [196, 175, 140]];
+      else if (r < 1.951) [a, c] = [0.86 + 0.12 * noise(x >> 1), [230, 214, 180]];
+      else if (r < 2.027) [a, c] = [0.05 + 0.12 * noise(x >> 2), [150, 138, 120]];
+      else if (r > 2.2135 && r < 2.2205) a = 0.03;
+      else if (r < 2.269) [a, c] = [0.62 + 0.16 * noise(x >> 2), [208, 194, 168]];
+      else if (r > 2.321 && r < 2.329) [a, c] = [0.45, [214, 204, 186]];
+      const l = 0.9 + 0.2 * noise(x);
+      g.fillStyle = `rgba(${c.map((v) => Math.min(255, Math.round(v * l))).join(",")},${Math.min(1, a)})`;
       g.fillRect(x, 0, 1, 4);
     }
-    const geo = new T.RingGeometry(1.24, 2.27, 180, 1);
+    return cv;
+  })();
+  shared.ringMap.value = texture(ringCanvas, { clamp: true });
+  const ring = (() => {
+    const geo = new T.RingGeometry(1.239, 2.33, 256, 1);
     const p = geo.attributes.position;
     const uv = geo.attributes.uv;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, (Math.hypot(p.getX(i), p.getY(i)) - 1.24) / 1.03, 0.5);
-    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, side: T.DoubleSide, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (Math.hypot(p.getX(i), p.getY(i)) - 1.239) / 1.091, 0.5);
+    geo.rotateX(-Math.PI / 2);
+    const m = new T.Mesh(
+      geo,
+      new T.ShaderMaterial({
+        uniforms: { map: shared.ringMap, sunLocal: shared.sunLocal },
+        vertexShader: "varying vec2 vUv;varying vec3 vO;void main(){vUv=uv;vO=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+        fragmentShader: "uniform sampler2D map;uniform vec3 sunLocal;varying vec2 vUv;varying vec3 vO;void main(){vec4 t=texture2D(map,vUv);float b=dot(vO,sunLocal);float d=b*b-dot(vO,vO)+1.;float shade=(d>0.&&-b-sqrt(d)>0.)?.22:1.;gl_FragColor=vec4(t.rgb*shade,t.a);}",
+        side: T.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+      })
+    );
     globe.add(m);
     return m;
   })();
 
-  /* ---------- traces ---------- */
-  const footTexture = (() => {
+  /* ================= zoom détaillé : morceaux d'images posés sur le globe ================= */
+  const tiles = new Map();
+  let queue = [];
+  let active = 0;
+  let needed = new Set();
+  function pump() {
+    while (active < 6 && queue.length) {
+      const t = queue.shift();
+      if (t.state !== "wait") continue;
+      t.state = "load";
+      active++;
+      loadImage(t.url).then((img) => {
+        active--;
+        if (tiles.get(t.key) !== t) return pump();
+        if (!img) t.state = "fail";
+        else {
+          const s = 180 / 2 ** t.level;
+          const geo = new T.SphereGeometry(1 + t.level * 3e-7, 20, 20, t.x * s * D2R, s * D2R, t.y * s * D2R, s * D2R);
+          const patch = { sea: t.planet === "terre", frame: new T.Vector4((t.x * s) / 360, 1 - ((t.y + 1) * s) / 180, s / 360, s / 180) };
+          const mat = surfaceMaterial(texture(img, { clamp: true }), { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -t.level }, patch);
+          t.mesh = new T.Mesh(geo, mat);
+          t.mesh.renderOrder = t.level;
+          t.mesh.visible = current.id === t.planet;
+          t.state = "ok";
+          globe.add(t.mesh);
+        }
+        pump();
+      });
+    }
+  }
+  function dropTile(t) {
+    if (t.mesh) {
+      globe.remove(t.mesh);
+      t.mesh.geometry.dispose();
+      t.mesh.material.uniforms.map.value.dispose();
+      t.mesh.material.dispose();
+    }
+    tiles.delete(t.key);
+  }
+  const ray = new T.Raycaster();
+  const unit = new T.Sphere(new T.Vector3(), 1);
+  // lieu du globe vu à un point de l'écran
+  function pickSphere(x, y) {
+    ray.setFromCamera(new T.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
+    const hit = ray.ray.intersectSphere(unit, new T.Vector3());
+    if (!hit) return null;
+    const p = globe.worldToLocal(hit).normalize();
+    return { lat: Math.asin(Math.max(-1, Math.min(1, p.y))) / D2R, lon: Math.atan2(-p.z, p.x) / D2R };
+  }
+  let stamp = 0;
+  function selectTiles() {
+    const p = current;
+    needed = new Set();
+    let level = 0;
+    const alt = camera.position.z - 1;
+    if (p.tiles) {
+      const degPx = (2 * Math.tan((camera.fov / 2) * D2R) * alt) / height / D2R;
+      level = Math.min(p.tiles.max, Math.ceil(Math.log2(180 / (256 * degPx)) - 0.45));
+    }
+    const center = level >= 4 ? pickSphere(width / 2, (top + bottom) / 2) : null;
+    if (center) {
+      stamp++;
+      const reach = Math.min(80, (alt * Math.tan((camera.fov / 2) * D2R) * 1.2) / D2R);
+      let list;
+      for (; level >= 4; level--) {
+        const s = 180 / 2 ** level;
+        const wide = Math.min(179, (reach * Math.max(0.6, camera.aspect * 1.15)) / Math.max(0.15, Math.cos(center.lat * D2R)));
+        const y1 = Math.max(0, Math.floor((90 - center.lat - reach) / s));
+        const y2 = Math.min(2 ** level - 1, Math.floor((90 - center.lat + reach) / s));
+        const x1 = Math.floor((center.lon + 180 - wide) / s);
+        const x2 = Math.floor((center.lon + 180 + wide) / s);
+        if ((x2 - x1 + 1) * (y2 - y1 + 1) > 48) continue;
+        list = [];
+        const cols = 2 ** (level + 1);
+        for (let y = y1; y <= y2; y++)
+          for (let x = x1; x <= x2; x++) list.push({ x: ((x % cols) + cols) % cols, y, d: Math.hypot((x + 0.5) * s - 180 - center.lon, 90 - (y + 0.5) * s - center.lat) });
+        break;
+      }
+      queue = [];
+      for (const q of (list || []).sort((a, b) => a.d - b.d)) {
+        const key = `${p.id}/${level}/${q.x}/${q.y}`;
+        needed.add(key);
+        let t = tiles.get(key);
+        if (!t) {
+          t = { key, planet: p.id, level, x: q.x, y: q.y, url: p.tiles.url(level, q.x, q.y), state: "wait" };
+          tiles.set(key, t);
+        }
+        t.used = stamp;
+        if (t.state === "wait") queue.push(t);
+      }
+    } else queue = [];
+    for (const t of tiles.values()) {
+      if (t.mesh) t.mesh.visible = t.planet === p.id && level >= 4 && t.level <= level;
+      if (t.state === "wait" && !needed.has(t.key)) tiles.delete(t.key);
+    }
+    if (tiles.size > 240) [...tiles.values()].filter((t) => !needed.has(t.key) && t.state !== "load").sort((a, b) => a.used - b.used).slice(0, tiles.size - 200).forEach(dropTile);
+    pump();
+  }
+
+  /* ================= traces ================= */
+  function footTexture(light, dark, edge) {
     const cv = canvas(128, 256);
     const g = cv.getContext("2d");
     const sole = new Path2D("M64 8 C104 8 118 46 114 92 C111 124 96 132 96 156 C96 170 106 184 104 206 C102 236 86 248 62 248 C38 248 24 236 22 206 C20 184 32 170 32 154 C32 132 16 122 14 90 C10 44 26 8 64 8 Z");
-    g.shadowColor = "rgba(0,0,0,.8)";
+    g.shadowColor = "rgba(0,0,0,.85)";
     g.shadowBlur = 12;
     const grad = g.createLinearGradient(0, 0, 128, 256);
-    grad.addColorStop(0, "#fff0bd");
-    grad.addColorStop(1, "#d39a2f");
+    grad.addColorStop(0, light);
+    grad.addColorStop(1, dark);
     g.fillStyle = grad;
     g.fill(sole);
     g.shadowBlur = 0;
     g.save();
     g.clip(sole);
-    g.fillStyle = "rgba(70,45,0,.55)";
-    for (const y of [40, 62, 84, 106, 184, 204, 224]) g.fillRect(24, y, 80, 8);
+    g.fillStyle = "rgba(30,20,0,.45)";
+    for (const y of [40, 62, 84, 106, 184, 204, 224]) g.fillRect(14, y, 100, 8);
     g.restore();
-    g.strokeStyle = "#5a3d05";
-    g.lineWidth = 4;
+    g.strokeStyle = edge;
+    g.lineWidth = 6;
     g.stroke(sole);
     const t = new T.CanvasTexture(cv);
     t.anisotropy = 4;
     return t;
-  })();
+  }
   const footGeo = new T.PlaneGeometry(1, 2);
-  const footMat = new T.MeshBasicMaterial({ map: footTexture, transparent: true, depthWrite: false });
-  const vec = (lat, lon, r = 1) => new T.Vector3(Math.cos(lat * D2R) * Math.cos(lon * D2R), Math.sin(lat * D2R), -Math.cos(lat * D2R) * Math.sin(lon * D2R)).multiplyScalar(r);
-  const sizeFor = (eur) => Math.min(0.15, 0.028 * (1 + Math.log2(Math.max(1, eur)) * 0.62));
-  function footprint(lat, lon, eur) {
-    const m = new T.Mesh(footGeo, footMat);
-    const n = vec(lat, lon);
+  const footMat = (map, opacity) => new T.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false });
+  const GOLD = footMat(footTexture("#fff0bd", "#d39a2f", "#5a3d05"), 1);
+  const SILVER = footMat(footTexture("#ffffff", "#aeb8d4", "#38405c"), 0.88);
+  // empreintes volontairement petites : il doit rester de la place pour beaucoup de monde
+  const sizeFor = (eur) => Math.min(0.036, 0.0075 * (1 + Math.log2(Math.max(1, eur)) * 0.42));
+
+  function footprint(t) {
+    const m = new T.Mesh(footGeo, t.example ? SILVER : GOLD);
+    const n = vec(t.lat, t.lon);
     let east = new T.Vector3(0, 1, 0).cross(n);
     if (east.lengthSq() < 1e-6) east = new T.Vector3(1, 0, 0);
     east.normalize();
     m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(east, n.clone().cross(east), n));
-    place(m, n, eur);
+    m.rotateZ(((t.lon * 7 + t.lat * 13) % 40) * D2R - 20 * D2R);
+    m.renderOrder = 40;
+    m.userData = { n, trace: t };
     return m;
-  }
-  function place(m, n, eur) {
-    const s = sizeFor(eur);
-    m.scale.set(s, s, s);
-    m.position.copy(n).multiplyScalar(1.004 + s * s * 0.5);
-  }
-  let saved = [];
-  try {
-    saved = JSON.parse(localStorage.getItem("lookmiz_traces") || "[]").filter((t) => Number.isFinite(t.lat) && Number.isFinite(t.lon));
-  } catch (e) {
-    saved = [];
   }
   const traces = new T.Group();
   globe.add(traces);
+  // l'empreinte garde à peu près la même taille à l'écran quand on s'approche
+  function fit(m) {
+    const alt = camera.position.z - 1;
+    const s = sizeFor(m.userData.trace.amount) * Math.min(1, Math.pow(alt / 2.6, 0.93));
+    m.scale.set(s, s, s);
+    m.position.copy(m.userData.n).multiplyScalar(1 + Math.max(2e-5, Math.min(0.0085, alt * 0.03)));
+  }
 
-  /* ---------- état, caméra, rotation ---------- */
+  // Noms d'exemple, toujours signalés comme tels : ils montrent à quoi ressemblera la planète
+  const NAMES = "Léa,Karim,Sofia,Lucas,Inès,Mateo,Anahit,Yuki,Amara,Noah,Zoé,Hugo,Lina,Aram,Chloé,Omar,Maya,Louis,Nour,Elena,Sami,Clara,Ravi,Mei,Diego,Sarah,Adam,Julia,Tigran,Fatou,Léo,Alice,Mehdi,Emma,Kenji,Olivia,Ibrahim,Camille,Marco,Anna,Jules,Aïcha,Pablo,Nina,Arthur,Salma,Ivan,Rose,Enzo,Hana,Gabriel,Mila,Yanis,Lou,Mariam,Nathan,Eva,Bilal,Théo,Lucie,Andrés,Jade,Samir,Ella,Raphaël,Iris,Malik,Lily,Vahé,Oscar,Sana,Victor,Ana,Kylian,Luna,Axel,Meryem,Paul,Mira,Daniel,Zeynep,Antoine,Nora,Robin,Asma,Simon,Lola,Idris,Marie,Sacha".split(",");
+  const AMOUNTS = [50, 20, 20, 10, 5, 5, 3, 2, 1, 1];
+  const EARTH_SPOTS = [[48.86, 2.35], [40.18, 44.51], [14.93, -23.51], [45.5, -73.57], [35.68, 139.69], [-23.55, -46.63], [14.72, -17.45], [31.63, -8.0], [-33.87, 151.21], [28.61, 77.21]];
+  const random = (i) => {
+    const x = Math.sin(i * 999.7 + 3.1) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const examples = PLANETS.flatMap((p, pi) =>
+    AMOUNTS.map((_, k) => {
+      const earth = p.earth ? EARTH_SPOTS[k] : null;
+      return {
+        planet: p.id,
+        lat: earth ? earth[0] : +((random(pi * 31 + k * 7) - 0.5) * 90).toFixed(2),
+        lon: earth ? earth[1] : +(((k * 36 + random(pi * 17 + k * 13) * 28 + pi * 11) % 360) - 180).toFixed(2),
+        name: NAMES[(pi * 10 + k) % NAMES.length],
+        amount: AMOUNTS[(k * 3 + pi) % 10],
+        example: true,
+      };
+    })
+  );
+
+  const read = (key, empty) => {
+    try {
+      return JSON.parse(localStorage.getItem(key)) || empty;
+    } catch (e) {
+      return empty;
+    }
+  };
+  const write = (key, value) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+      /* stockage indisponible */
+    }
+  };
+  let trials = read("lookmiz_traces", []).filter((t) => Number.isFinite(t.lat) && Number.isFinite(t.lon));
+  let paid = [];
+  let payLink = null;
+  let waiting = null; // trace payée à l'instant, en attente de confirmation
+  function tracesOf(id) {
+    const real = paid.filter((t) => t.planet === id);
+    const mine = payLink ? [] : trials.filter((t) => t.planet === id);
+    const wait = waiting && waiting.planet === id ? [waiting] : [];
+    const demo = real.length < 10 ? examples.filter((t) => t.planet === id) : [];
+    return [...wait, ...mine, ...real, ...demo];
+  }
+
+  /* ================= état, caméra ================= */
   let current = PLANETS[0];
   let pitch = 0;
   let yaw = 0;
@@ -276,13 +588,17 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
   let spinY = 0;
   let lastTouch = 0;
   let mode = "browse"; // browse | pick | sheet
-  let draft = null; // { lat, lon, mesh }
+  let draft = null;
   let amount = 5;
   let width = 0;
   let height = 0;
   let baseDistance = 6;
   let top = 96;
   let bottom = 500;
+  let glide = null;
+  let night = 0;
+  let nightWanted = 0;
+  let cloudSpin = 0;
 
   function resize() {
     width = window.innerWidth;
@@ -290,39 +606,24 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    // la planète tient entièrement entre le titre et le menu (ou au-dessus du panneau)
     const panel = $(mode === "sheet" ? "sheet" : mode === "pick" ? "pick" : "dock");
     top = mode === "sheet" ? 52 : 96;
     bottom = height - (panel.offsetHeight || 220);
     const tan = Math.tan((camera.fov / 2) * D2R);
     const free = Math.max(0.28, (bottom - top) / height);
-    const r = current.ring ? 2.3 : 1.08;
+    const r = current.ring ? 2.36 : 1.08;
     baseDistance = Math.max(r / (tan * camera.aspect * 0.96), r / (tan * free));
     camera.setViewOffset(width, height, 0, height / 2 - (top + bottom) / 2, width, height);
     camera.updateProjectionMatrix();
+    setZoom(zoom);
   }
-
-  function setPlanetView(p) {
-    pitch = p.view[0] * D2R;
-    yaw = -Math.PI / 2 - p.view[1] * D2R;
-    zoom = 1;
-    spinX = spinY = 0;
+  const maxZoom = () => Math.max(1, (baseDistance - 1) / current.minAlt);
+  function setZoom(z) {
+    zoom = Math.max(1, Math.min(maxZoom(), z));
   }
 
   const cache = new Map();
-  function texture(source) {
-    let img = source;
-    if ((img.width || 0) > maxSize) {
-      const small = canvas(maxSize, maxSize / 2);
-      small.getContext("2d").drawImage(img, 0, 0, small.width, small.height);
-      img = small;
-    }
-    const t = new T.Texture(img);
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    t.wrapS = T.RepeatWrapping;
-    t.needsUpdate = true;
-    return t;
-  }
+  const heights = new Map();
   async function textureFor(p, update) {
     if (cache.has(p.id)) return update(cache.get(p.id));
     const show = (src) => {
@@ -332,14 +633,9 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
     };
     if (p.earth) {
       const wide = maxSize >= 4096 ? 4096 : 2048;
-      const [img, list] = await Promise.all([loadImage(`${EARTH}&WIDTH=${wide}&HEIGHT=${wide / 2}`), loadCountries()]);
-      const cv = canvas(wide, wide / 2);
-      cv.getContext("2d").drawImage(img || bands(p.fallback), 0, 0, cv.width, cv.height);
-      if (list) drawBorders(cv, list);
-      return show(cv);
+      return show((await loadImage(`${EARTH}&WIDTH=${wide}&HEIGHT=${wide / 2}`)) || bands(p.fallback));
     }
-    const first = (await p.first()) || bands(p.fallback);
-    show(first);
+    show((await p.first()) || bands(p.fallback));
     if (p.better && maxSize >= 4096) {
       const better = await p.better();
       if (better) {
@@ -349,89 +645,164 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
       }
     }
   }
+  function relief(p) {
+    shared.hasHeight.value = 0;
+    if (!p.height) return;
+    const use = (t) => {
+      if (current !== p || !t) return;
+      shared.heightMap.value = t;
+      shared.hasHeight.value = 1;
+    };
+    if (heights.has(p.id)) return use(heights.get(p.id));
+    p.height().then((img) => {
+      if (!img) return;
+      heights.set(p.id, texture(img, { data: true }));
+      use(heights.get(p.id));
+    });
+  }
+  let earthExtras = false;
+  function loadEarthExtras() {
+    if (earthExtras) return;
+    earthExtras = true;
+    loadImage(`${WIKI}/e/ed/Solarsystemscope_texture_2k_earth_clouds.jpg`).then((img) => img && ((cloudMat.uniforms.map.value = texture(img)), (clouds.userData.ready = true)));
+    loadImage(`${GLOBE_PKG}/earth-night.jpg`).then((img) => img && (shared.nightMap.value = texture(img, { data: true })));
+    loadImage(`${GLOBE_PKG}/earth-water.png`).then((img) => img && (shared.waterMap.value = texture(img, { data: true })));
+  }
 
-  const blank = texture(bands(["#26314f", "#141b30"]));
   function choose(p) {
     current = p;
     cancel();
-    setPlanetView(p);
+    pitch = p.view[0] * D2R;
+    yaw = -Math.PI / 2 - p.view[1] * D2R;
+    zoom = 1;
+    spinX = spinY = 0;
+    nightWanted = night = 0;
     $("planet-name").textContent = p.name;
+    $("night").hidden = !p.earth;
+    $("night").textContent = "Voir la nuit";
     ring.visible = !!p.ring;
-    surface.uniforms.gain.value = p.gain || 1;
-    surface.uniforms.atmo.value.set(...(p.atmo || [0, 0, 0, 0]));
-    halo.visible = !!p.atmo;
+    borders.visible = !!p.earth;
+    clouds.visible = !!p.earth;
+    shared.hasRing.value = p.ring ? 1 : 0;
+    shared.gain.value = p.gain || 1;
+    shared.bump.value = p.bump || 0;
+    shared.atmo.value.set(...(p.atmo || [0, 0, 0, 0]));
+    shared.tint.value.set(...(p.tint || [0, 0, 0, 0]));
+    shared.tintMid.value = p.tintMid || 0.5;
     surface.uniforms.map.value = cache.get(p.id) || blank;
     $("loading").hidden = cache.has(p.id);
+    if (p.earth && cache.has(p.id)) shared.baseMap.value = cache.get(p.id);
     textureFor(p, (t) => {
+      if (p.earth) shared.baseMap.value = t;
       if (current !== p) return;
       surface.uniforms.map.value = t;
       $("loading").hidden = true;
     });
+    relief(p);
+    if (p.earth) loadEarthExtras();
     for (const b of $("planets").children) b.setAttribute("aria-selected", String(b.dataset.id === p.id));
     buildTraces();
     buildLabels();
     resize();
+    camera.position.z = baseDistance;
   }
 
   function buildTraces() {
     traces.clear();
-    for (const t of saved.filter((t) => t.planet === current.id)) traces.add(footprint(t.lat, t.lon, t.amount));
+    for (const t of tracesOf(current.id)) traces.add(footprint(t));
   }
 
-  /* ---------- noms (pays, cratères, traces) ---------- */
+  /* ================= noms : pays, villes, lieux, traces ================= */
   let tags = [];
-  function tag(text, lat, lon, rank, cls) {
-    const el = document.createElement("span");
-    el.textContent = text;
-    if (cls) el.className = cls;
-    el.style.display = "none";
-    $("labels").appendChild(el);
-    tags.push({ el, local: vec(lat, lon, 1.01), rank, wide: text.length * 6.6 + (cls ? 20 : 6) });
+  const label = (text, lat, lon, kind, rank, cls) => ({ text, v: vec(lat, lon), kind, rank, cls: cls || "", el: null, wide: text.length * (kind === "city" ? 6 : 6.6) + (kind === "trace" ? 22 : 8) });
+  function addTags(list) {
+    tags.push(...list);
   }
   function buildLabels() {
     $("labels").textContent = "";
     tags = [];
-    for (const t of saved.filter((t) => t.planet === current.id)) tag(t.name, t.lat, t.lon, -1, "trace");
-    for (const [name, lat, lon] of current.places || []) tag(name, lat, lon, 1);
-    if (current.earth)
+    const p = current;
+    addTags(
+      tracesOf(p.id)
+        .slice()
+        .sort((a, b) => !!a.example - !!b.example || b.amount - a.amount)
+        .map((t) => label(t === waiting ? `${t.name} · en cours` : t.example ? `${t.name} · exemple` : t.name, t.lat, t.lon, "trace", t.amount, t.example ? "trace ex" : "trace"))
+    );
+    addTags((p.places || []).map(([n, lat, lon]) => label(n, lat, lon, "place", 1, "")));
+    if (p.earth) {
+      p.cities = {};
       loadCountries().then((list) => {
-        if (!current.earth || !list) return;
-        for (const c of [...list].sort((a, b) => a.rank - b.rank)) tag(c.name, c.lat, c.lon, c.rank);
+        if (current !== p || !list) return;
+        addTags([...list].sort((a, b) => a.rank - b.rank).map((c) => label(c.name, c.lat, c.lon, "country", c.rank, "")));
       });
-  }
-  const world = new T.Vector3();
-  const toCam = new T.Vector3();
-  function placeLabels() {
-    const limit = zoom < 1.35 ? 2 : zoom < 2.2 ? 3 : zoom < 3.6 ? 4 : 99;
-    const taken = [];
-    for (const t of tags) {
-      let show = t.rank <= limit && mode !== "sheet";
-      if (show) {
-        world.copy(t.local).applyMatrix4(globe.matrixWorld);
-        toCam.copy(camera.position).sub(world).normalize();
-        show = world.clone().normalize().dot(toCam) > 0.35;
-      }
-      if (show) {
-        world.project(camera);
-        const x = ((world.x + 1) / 2) * width;
-        const y = ((1 - world.y) / 2) * height - (t.rank < 0 ? 20 : 0);
-        show = x - t.wide / 2 > -4 && x + t.wide / 2 < width + 4 && y > top - 20 && y < bottom - 6 && !taken.some((r) => Math.abs(r.y - y) < 15 && Math.abs(r.x - x) < (r.w + t.wide) / 2);
-        if (show) {
-          taken.push({ x, y, w: t.wide });
-          t.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
-        }
-      }
-      t.el.style.display = show ? "" : "none";
     }
   }
+  function moreCities(alt) {
+    const p = current;
+    if (!p.earth || !p.cities) return;
+    for (const [which, from] of [[50, 1.2], [10, 0.13]]) {
+      if (alt > from || p.cities[which]) continue;
+      p.cities[which] = true;
+      const known = p.cities;
+      loadCities(which).then((list) => {
+        if (current !== p || p.cities !== known) return;
+        const have = new Set(tags.filter((t) => t.kind === "city").map((t) => t.text));
+        addTags(list.filter((c) => !have.has(c.name)).sort((a, b) => a.rank - b.rank).map((c) => label(c.name, c.lat, c.lon, "city", c.rank, "city")));
+      });
+    }
+  }
+  const steps = (alt, table, last) => {
+    for (const [above, value] of table) if (alt > above) return value;
+    return last;
+  };
+  const local = new T.Vector3();
+  const point = new T.Vector3();
+  const order = { trace: 0, country: 1, place: 2, city: 3 };
+  function placeLabels() {
+    const alt = camera.position.z - 1;
+    const maxCountry = steps(alt, [[3, 2], [1.6, 3], [0.8, 4], [0.3, 5], [0.04, 12]], -1);
+    const maxCity = steps(alt, [[1.2, -1], [0.7, 1], [0.35, 2], [0.18, 4], [0.09, 5], [0.04, 7], [0.015, 8]], 20);
+    const minAmount = steps(alt, [[3, 20], [1.6, 5]], 0);
+    local.copy(camera.position);
+    globe.worldToLocal(local).normalize();
+    const horizon = Math.acos(1 / (1 + alt));
+    const limit = Math.cos(Math.min(horizon * 0.94, alt * 0.85 + 0.002));
+    const taken = [];
+    let shown = 0;
+    const draw = (t) => {
+      let ok = mode !== "sheet" && shown < 60;
+      if (ok) ok = t.kind === "trace" ? t.rank >= minAmount : t.kind === "country" ? t.rank <= maxCountry : t.kind === "city" ? t.rank <= maxCity : alt > 0.0001;
+      if (ok) ok = t.v.dot(local) > limit;
+      let x = 0;
+      let y = 0;
+      if (ok) {
+        point.copy(t.v).applyMatrix4(globe.matrixWorld).project(camera);
+        x = ((point.x + 1) / 2) * width;
+        y = ((1 - point.y) / 2) * height - (t.kind === "trace" ? 17 : 0);
+        ok = x - t.wide / 2 > -6 && x + t.wide / 2 < width + 6 && y > top - 20 && y < bottom - 6 && !taken.some((r) => Math.abs(r.y - y) < 15 && Math.abs(r.x - x) < (r.w + t.wide) / 2);
+      }
+      if (ok) {
+        shown++;
+        taken.push({ x, y, w: t.wide });
+        if (!t.el) {
+          t.el = document.createElement("span");
+          t.el.textContent = t.text;
+          t.el.className = t.kind === "city" ? "city" : t.cls;
+          $("labels").appendChild(t.el);
+        }
+        t.el.style.display = "";
+        t.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+      } else if (t.el) t.el.style.display = "none";
+    };
+    for (const kind of Object.keys(order)) for (const t of tags) if (t.kind === kind) draw(t);
+  }
 
-  /* ---------- gestes ---------- */
+  /* ================= gestes ================= */
   const pointers = new Map();
   let moved = 0;
   let spread = 0;
   let downAt = 0;
-  const radiusPx = () => height / 2 / Math.tan((camera.fov / 2) * D2R) / Math.max(0.35, camera.position.z - 0.85);
-  const setZoom = (z) => (zoom = Math.max(1, Math.min(14, z)));
+  const radPerPx = () => (2 * Math.tan((camera.fov / 2) * D2R) * (camera.position.z - 1)) / height;
   view.addEventListener("pointerdown", (e) => {
     try {
       view.setPointerCapture(e.pointerId);
@@ -445,6 +816,7 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
     }
     spread = 0;
     spinX = spinY = 0;
+    glide = null;
     $("tip").classList.add("off");
   });
   view.addEventListener("pointermove", (e) => {
@@ -456,7 +828,7 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
     if (pointers.size >= 2) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (spread) setZoom(zoom * Math.pow(d / spread, 1.5));
+      if (spread) setZoom(zoom * Math.pow(d / spread, 1.9));
       spread = d;
       moved += 20;
       return;
@@ -464,8 +836,8 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
     const dx = now.x - old.x;
     const dy = now.y - old.y;
     moved += Math.abs(dx) + Math.abs(dy);
-    spinY = dx / radiusPx();
-    spinX = dy / radiusPx();
+    spinY = (dx * Math.min(radPerPx(), 0.012)) / Math.max(0.25, Math.cos(pitch));
+    spinX = dy * Math.min(radPerPx(), 0.012);
     yaw += spinY;
     pitch += spinX;
   });
@@ -482,37 +854,42 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
     (e) => {
       e.preventDefault();
       lastTouch = performance.now();
-      setZoom(zoom * Math.exp(-Math.max(-300, Math.min(300, e.deltaY)) * 0.0022));
+      setZoom(zoom * Math.exp(-Math.max(-300, Math.min(300, e.deltaY)) * 0.004));
     },
     { passive: false }
   );
+  view.addEventListener("dblclick", () => mode === "browse" && setZoom(zoom * 3));
+  for (const [id, k] of [["zoom-in", 2.2], ["zoom-out", 1 / 2.2]]) $(id).addEventListener("click", () => { lastTouch = performance.now(); setZoom(zoom * k); });
 
-  const ray = new T.Raycaster();
+  const money = (eur) => `${eur.toLocaleString("fr-FR")} €`;
   function tap(x, y) {
     ray.setFromCamera(new T.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
-    const hit = ray.intersectObject(ball)[0];
-    if (!hit) return;
-    const p = ball.worldToLocal(hit.point.clone()).normalize();
-    const lat = Math.asin(p.y) / D2R;
-    const lon = Math.atan2(-p.z, p.x) / D2R;
-    const land = current.earth ? countryAt(lat, lon) : null;
+    const spot = pickSphere(x, y);
     if (mode === "browse") {
-      if (current.earth) toast(land || "L'océan", 1800);
+      const foot = ray.intersectObjects(traces.children)[0];
+      if (foot && spot) {
+        const t = foot.object.userData.trace;
+        return toast(t.example ? `${t.name} : trace d'exemple de ${money(t.amount)}` : `${t.name} a laissé une trace de ${money(t.amount)}`, 2600);
+      }
+      if (spot && current.earth) toast(countryAt(spot.lat, spot.lon) || "L'océan", 1600);
       return;
     }
-    if (draft) globe.remove(draft.mesh);
-    draft = { lat, lon, mesh: footprint(lat, lon, amount) };
-    globe.add(draft.mesh);
+    if (!spot) return;
+    if (draft) traces.remove(draft.mesh);
+    draft = { ...spot, mesh: footprint({ ...spot, amount }) };
+    traces.add(draft.mesh);
+    const land = current.earth ? countryAt(spot.lat, spot.lon) : null;
     $("where").textContent = `Ta trace sur ${current.name.replace(/^La /, "la ")}${current.earth ? ` : ${land || "en pleine mer"}` : ""}`;
     setMode("sheet");
-    // on amène l'endroit choisi face à soi
-    spinX = spinY = 0;
-    const targetYaw = -Math.PI / 2 - lon * D2R;
-    glide = { pitch: lat * D2R, yaw: yaw + Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw)) };
+    flyTo(spot.lat, spot.lon);
   }
-  let glide = null;
+  function flyTo(lat, lon) {
+    spinX = spinY = 0;
+    const target = -Math.PI / 2 - lon * D2R;
+    glide = { pitch: lat * D2R, yaw: yaw + Math.atan2(Math.sin(target - yaw), Math.cos(target - yaw)) };
+  }
 
-  /* ---------- panneaux ---------- */
+  /* ================= panneaux et paiement ================= */
   function setMode(m) {
     mode = m;
     $("dock").hidden = m !== "browse";
@@ -520,10 +897,11 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
     $("sheet").hidden = m !== "sheet";
     $("tip").classList.toggle("off", m !== "browse");
     $("tip").hidden = m === "sheet";
+    $("tools").hidden = m === "sheet";
     resize();
   }
   function cancel() {
-    if (draft) globe.remove(draft.mesh);
+    if (draft) traces.remove(draft.mesh);
     draft = null;
     glide = null;
     setMode("browse");
@@ -535,10 +913,15 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
     clearTimeout(timer);
     timer = setTimeout(() => ($("toast").hidden = true), ms || 5000);
   }
+  function sendText() {
+    $("send").textContent = payLink ? `Payer ${money(amount)} et laisser ma trace` : `Essayer ma trace · ${money(amount)}`;
+    $("pay-note").hidden = !!payLink;
+    $("terms").hidden = !payLink;
+  }
   function setAmount(eur) {
     amount = Math.max(1, Math.min(999, Math.round(eur) || 1));
-    $("send").textContent = `Valider ma trace · ${amount} €`;
-    if (draft) place(draft.mesh, vec(draft.lat, draft.lon), amount);
+    sendText();
+    if (draft) draft.mesh.userData.trace.amount = amount;
   }
   $("leave").addEventListener("click", () => setMode("pick"));
   $("pick-cancel").addEventListener("click", cancel);
@@ -555,30 +938,57 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
     for (const x of $("amounts").children) x.classList.toggle("on", x === e.target);
     setAmount(Number(e.target.value));
   });
+  const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   $("sheet").addEventListener("submit", (e) => {
     e.preventDefault();
     const name = $("who").value.trim().slice(0, 24);
     if (!draft || !name) return $("who").focus();
     const trace = { planet: current.id, lat: +draft.lat.toFixed(3), lon: +draft.lon.toFixed(3), name, amount };
-    if (PAY_URL) {
-      window.location.href = `${PAY_URL}?client_reference_id=${encodeURIComponent(`${trace.planet}_${Math.round(trace.lat * 1000)}_${Math.round(trace.lon * 1000)}`)}`;
+    if (payLink) {
+      const ref = `t1_${trace.planet}_${Math.round(trace.lat * 1000)}_${Math.round(trace.lon * 1000)}_${encode(name)}`;
+      write("lookmiz_pending", { ...trace, ref, at: Date.now() });
+      window.location.href = `${payLink.url}?client_reference_id=${ref}&__prefilled_amount=${amount * 100}`;
       return;
     }
-    saved.push(trace);
-    try {
-      localStorage.setItem("lookmiz_traces", JSON.stringify(saved.slice(-50)));
-    } catch (err) {
-      /* stockage indisponible */
-    }
+    trials.push(trace);
+    write("lookmiz_traces", trials.slice(-30));
     $("who").blur();
     cancel();
     buildTraces();
     buildLabels();
-    toast("Voici ta trace ! Le paiement n'est pas encore branché : rien n'a été débité et elle n'est visible que sur ton appareil.", 8000);
+    toast("Voici ta trace ! C'est un essai : rien n'a été débité et elle n'est visible que sur ton appareil.", 7000);
   });
-  $("pay-note").hidden = !!PAY_URL;
+  $("night").addEventListener("click", () => {
+    nightWanted = nightWanted ? 0 : 1;
+    $("night").textContent = nightWanted ? "Voir le jour" : "Voir la nuit";
+  });
   $("about").addEventListener("click", () => ($("credits").hidden = false));
   $("credits-close").addEventListener("click", () => ($("credits").hidden = true));
+
+  async function refreshServer() {
+    if (!API) return false;
+    try {
+      const state = await fetch(`${API}/api/state`, { cache: "no-store" }).then((r) => r.json());
+      const changed = JSON.stringify(state.traces) !== JSON.stringify(paid) || JSON.stringify(state.pay) !== JSON.stringify(payLink);
+      paid = (state.traces || []).filter((t) => Number.isFinite(t.lat) && Number.isFinite(t.lon));
+      payLink = state.pay || null;
+      if (waiting && paid.some((t) => t.ref === waiting.ref)) {
+        waiting = null;
+        write("lookmiz_pending", null);
+        toast("C'est fait : ta trace est visible par tout le monde.", 7000);
+      }
+      if (changed) {
+        sendText();
+        if (mode === "browse") {
+          buildTraces();
+          buildLabels();
+        }
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
 
   for (const p of PLANETS) {
     const b = document.createElement("button");
@@ -591,41 +1001,88 @@ c+=atmo.rgb*pow(1.-facing,2.6)*atmo.a;gl_FragColor=vec4(c,1.);}`,
     $("planets").appendChild(b);
   }
 
+  /* ================= boucle d'affichage ================= */
   let before = performance.now();
+  let lastTiles = 0;
+  const inverse = new T.Quaternion();
   function frame(now) {
     const dt = Math.min(0.05, (now - before) / 1000);
     before = now;
+    const alt = camera.position.z - 1;
     if (!pointers.size) {
       if (glide) {
         const k = 1 - Math.pow(0.002, dt);
         yaw += (glide.yaw - yaw) * k;
         pitch += (glide.pitch - pitch) * k;
-        if (Math.abs(glide.yaw - yaw) + Math.abs(glide.pitch - pitch) < 0.002) glide = null;
+        if (Math.abs(glide.yaw - yaw) + Math.abs(glide.pitch - pitch) < 0.0005 * Math.min(1, alt)) glide = null;
       } else {
         yaw += spinY;
         pitch += spinX;
         const slow = Math.pow(0.04, dt);
         spinX *= slow;
         spinY *= slow;
-        if (mode === "browse" && now - lastTouch > 3500) yaw += (dt * 0.09) / zoom;
+        if (mode === "browse" && zoom < 1.35 && now - lastTouch > 3500) yaw += dt * 0.075;
       }
     }
-    pitch = Math.max(-1.45, Math.min(1.45, pitch));
+    pitch = Math.max(-1.5, Math.min(1.5, pitch));
+    if (zoom > 1.6) $("tip").classList.add("off");
     globe.rotation.set(pitch, yaw, 0);
-    const near = current.ring ? 1.6 : 1.3;
-    const wanted = Math.max(near, 1 + (baseDistance - 1) / zoom);
-    camera.position.z += (wanted - camera.position.z) * (1 - Math.pow(0.0005, dt));
+    // approche en douceur, de loin jusqu'au ras du sol
+    const wanted = (baseDistance - 1) / zoom;
+    const next = alt * Math.pow(Math.max(current.minAlt, wanted) / Math.max(alt, 1e-6), 1 - Math.pow(0.0005, dt));
+    camera.position.z = 1 + next;
+    camera.near = Math.max(0.0003, Math.min(0.1, next * 0.25));
+    camera.updateProjectionMatrix();
     camera.lookAt(0, 0, 0);
+    night += (nightWanted - night) * (1 - Math.pow(0.02, dt));
+    shared.night.value = night;
+    cloudSpin += dt * 0.0035;
+    clouds.rotation.y = cloudSpin;
+    cloudMat.uniforms.opacity.value = clouds.userData.ready ? 0.82 * Math.max(0, Math.min(1, (next - 0.25) / 1.6)) : 0;
+    borders.material.opacity = Math.min(next < 1.5 ? 0.55 : 0.34, Math.max(0, (next - 0.04) * 2.2)); // les traits s'effacent au ras du sol
+    halo.visible = !!current.atmo && next > 0.5;
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
+    shared.sunLocal.value.copy(SUN).applyQuaternion(inverse.copy(globe.quaternion).invert());
+    for (const m of traces.children) fit(m);
+    if (now - lastTiles > 180) {
+      lastTiles = now;
+      selectTiles();
+      moreCities(next);
+    }
     renderer.render(scene, camera);
     placeLabels();
     requestAnimationFrame(frame);
   }
 
   window.addEventListener("resize", resize);
-  choose(PLANETS[0]);
-  camera.position.z = baseDistance;
+  const back = new URLSearchParams(location.search).has("merci");
+  if (back) {
+    waiting = read("lookmiz_pending", null);
+    history.replaceState(null, "", location.pathname);
+  }
+  choose((waiting && PLANETS.find((p) => p.id === waiting.planet)) || PLANETS[0]);
+  if (waiting) {
+    flyTo(waiting.lat, waiting.lon);
+    toast("Merci ! Ta trace apparaît dans quelques instants.", 7000);
+  }
+  sendText();
+  refreshServer();
+  let polls = 0;
+  const poll = setInterval(() => {
+    if (!waiting || ++polls > 20) return clearInterval(poll);
+    refreshServer();
+  }, 4000);
+  setInterval(() => document.visibilityState === "visible" && refreshServer(), 60000);
   requestAnimationFrame(frame);
-  window.Monde = { choose: (id) => choose(PLANETS.find((p) => p.id === id)), state: () => ({ id: current.id, zoom, mode, loaded: cache.has(current.id), traces: saved.length }), setZoom, tap: (x, y) => tap(x, y), diag: () => ({ cam: camera.position.z, yaw, pitch, w: width, h: height }) };
+
+  window.Monde = {
+    choose: (id) => choose(PLANETS.find((p) => p.id === id)),
+    goto: (lat, lon, alt) => {
+      flyTo(lat, lon);
+      if (alt) setZoom((baseDistance - 1) / alt);
+    },
+    tap: (x, y) => tap(x, y),
+    state: () => ({ id: current.id, zoom, alt: camera.position.z - 1, mode, loaded: cache.has(current.id), relief: shared.hasHeight.value, tiles: [...tiles.values()].filter((t) => t.planet === current.id && t.state === "ok").length, failed: [...tiles.values()].filter((t) => t.state === "fail").length, labels: tags.length, traces: traces.children.length }),
+  };
 })();
